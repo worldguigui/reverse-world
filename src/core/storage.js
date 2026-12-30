@@ -55,6 +55,12 @@ async function idbDelete(key) {
 
 const CORRUPT_PREFIX = `${KEY}-corrupt-`;
 
+// 阅读页只预览存档，不执行编辑器的坏档隔离或自动保存。
+export async function previewStoredProject() {
+  const raw = await idbGet(KEY);
+  return raw == null ? null : normalizeProject(raw);
+}
+
 /**
  * 坏档备份失败时置位：本次会话禁止任何写入。
  * 此时唯一副本还躺在 KEY 上，一次自动保存就会把它覆盖，而这个副本已经复制不出来了。
@@ -132,10 +138,10 @@ export function createAutoSaver(delay = 500) {
       clearTimeout(timer);
       timer = setTimeout(() => saver.flush(), delay);
     },
-    flush() {
+    flush(project = pending) {
       clearTimeout(timer);
-      if (pending) saveNow(pending);
       pending = null;
+      if (project) return saveNow(project);
     },
   };
   return saver;

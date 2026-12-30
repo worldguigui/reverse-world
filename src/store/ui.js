@@ -94,13 +94,14 @@ export const createUISlice = (set, get) => ({
   },
 
   /** 选中：检查器据此换成对应对象的详情表单，三维侧据此改高亮 */
+  lastEventId: null,
   select(selection) {
     const { newCharacterId } = get();
     // 离开一张没保存过的新人物卡，就把占位人物一并删掉
     if (newCharacterId && !(selection?.kind === 'character' && selection.id === newCharacterId)) {
       get().deleteItem('character', newCharacterId);
     }
-    set({ selection });
+    set({ selection, lastEventId: selection?.kind === 'event' ? selection.id : get().lastEventId });
   },
 
   /**

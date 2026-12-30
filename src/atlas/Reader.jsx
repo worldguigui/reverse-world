@@ -1,0 +1,373 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  Empty,
+  FilmFrame,
+  Flex,
+  FontScope,
+  Icon,
+  IconButton,
+  Image,
+  Input,
+  Link,
+  List,
+  NavigationMenu,
+  Panel,
+  Scrollbar,
+  Stamp,
+  Tag,
+  Typography,
+} from 'archive-ui-react';
+import 'archive-ui-react/style.css';
+import './reader.css';
+import { normalizeProject } from '../core/project.js';
+import { previewStoredProject } from '../core/storage.js';
+import { catalogue, selectEvent, sliceBy } from './catalog.js';
+import { Stage } from './Stage.jsx';
+import { Reel } from './Reel.jsx';
+
+import './desk.css';
+
+export async function start(root, query) {
+  let project = await previewStoredProject();
+  const local = !!project;
+  if (!project) {
+    const res = await fetch('./data/sample-world.json');
+    if (!res.ok) throw Error('示例档案载入失败');
+    project = normalizeProject(await res.json());
+  }
+  const editor = '?editor&from=atlas';
+  const app = createRoot(root);
+  if (!project.events.length) {
+    app.render(
+      <main>
+        <Stage
+          event={{}}
+          places={new Map()}
+          region={false}
+          raster={project.rasterMaps.find((m) => m.id === project.baseRasterId)}
+        />
+        <Panel className="record" material="paper" title={project.name || '当前世界'}>
+          <Typography>这个世界还没有事件。可在编辑器里添加事件或载入工坊作品。</Typography>
+          <Link href={editor}>打开编辑器 ↗</Link>
+        </Panel>
+      </main>,
+    );
+    return;
+  }
+  app.render(
+    <Reader project={project} all={catalogue(project)} local={local} initial={query.get('event')} />,
+  );
+}
+
+function Directory({ project, all, page, close, filter, choose }) {
+  const input = useRef(null);
+  const [q, setQ] = useState('');
+  const field = page === '章节' ? 'groups' : page === '人物' ? 'cast' : null;
+  const prompt = field ? '搜索' + page : '搜索事件、地名、人物或正文';
+  const entries = useMemo(() => {
+    if (!field) return all;
+    const source = field === 'groups' ? project.groups : project.characters;
+    return source.map((item) => ({
+      ...item,
+      terms: [item.name, ...(item.aliases ?? [])].join(' ').toLowerCase(),
+      count: sliceBy(all, { field, id: item.id }).length,
+    }));
+  }, [field, project, all]);
+  const query = q.trim().toLowerCase();
+  const items = entries
+    .filter((item) => item.terms.includes(query))
+    .map((item) => ({
+      id: item.id,
+      title: (
+        <Button
+          fullWidth
+          variant="ghost"
+          disabled={field != null && !item.count}
+          onClick={() => (field ? filter({ field, id: item.id, name: item.name }) : choose(item))}
+        >
+          {field === 'cast' && <Avatar size="sm" src={item.image || undefined} name={item.name} alt="" />}
+          <span className="entry-name">
+            {field ? item.name : item.title}
+            {!field && item.site && <small>{item.site.name}</small>}
+          </span>
+          <Typography variant="caption" tone="gold">
+            {field ? item.count + ' 条' : item.date}
+          </Typography>
+        </Button>
+      ),
+    }));
+  return (
+    <Dialog
+      open
+      className="directory"
+      title={page}
+      closeLabel="关闭"
+      initialFocusRef={input}
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Input
+        ref={input}
+        clearable
+        fullWidth
+        type="search"
+        aria-label={prompt}
+        placeholder={prompt}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <Scrollbar className="entries" maxHeight="48dvh">
+        <List items={items} empty={<Empty variant="compact" title="没有匹配的档案" />} />
+      </Scrollbar>
+    </Dialog>
+  );
+}
+
+function Archive({ event: e, region, toggleRegion, read, toggleRead, filter }) {
+  const place = e.site;
+  const number = String(e.index + 1).padStart(3, '0');
+  const canEnter = place?.scene && !region && !read;
+  const placeholder = <div className="plate type-plate">{place?.en || 'ATLAS'}</div>;
+  return (
+    <Panel
+      as="article"
+      className={'record' + (read ? ' reading' : '')}
+      material="paper"
+      elevation="deep"
+      padding="none"
+      aria-live="polite"
+      header={
+        <>
+          <Typography variant="numeric" tone="gold">
+            NO. {number}
+          </Typography>
+          <Typography variant="label" tone="gold" truncate>
+            {e.groups[0]?.name ?? '散页'}
+          </Typography>
+        </>
+      }
+      footer={
+        <Flex className="actions" align="center" gap="sm">
+          {canEnter && (
+            <Button onClick={toggleRegion} endIcon="↗">
+              展开区域
+            </Button>
+          )}
+          <Button variant={canEnter ? 'ghost' : 'solid'} onClick={toggleRead}>
+            {read ? '收起正文' : '阅读档案'}
+          </Button>
+          {place?.en && (
+            <Stamp
+              label={place.en}
+              date={e.date.split(' ')[0]}
+              variant="ring"
+              size="lg"
+              decorative
+              rotate={-17}
+            />
+          )}
+        </Flex>
+      }
+    >
+      <Scrollbar key={e.id} className="leaf" aria-label="档案内容">
+        {(e.image || !read) && (
+          <FilmFrame size="sm" inset={false}>
+            {e.image ? (
+              <Image className="plate" src={e.image} alt={e.title} fit="cover" fallback={placeholder} />
+            ) : (
+              placeholder
+            )}
+          </FilmFrame>
+        )}
+        <Typography variant="display">{e.title}</Typography>
+        <Typography className="place" variant="caption" as="div" tone="gold">
+          {[place?.country, place?.name].filter(Boolean).join(' · ') || '地点未定'}
+        </Typography>
+        {read && (
+          <section className="prose">
+            <Typography as="time" variant="caption" tone="gold">
+              {e.date}
+            </Typography>
+            <Typography>{e.description || '暂无正文'}</Typography>
+            <Flex gap="xs" wrap>
+              {e.cast.map((c) => (
+                <Button
+                  key={c.id}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => filter({ field: 'cast', id: c.id, name: c.name }, e)}
+                >
+                  {c.name}
+                </Button>
+              ))}
+            </Flex>
+            {e.tags.map((t, i) => (
+              <Typography variant="caption" as="div" tone="gold" key={i}>
+                {t.label}　{t.text}
+              </Typography>
+            ))}
+          </section>
+        )}
+      </Scrollbar>
+    </Panel>
+  );
+}
+
+function Reader({ project, all, local, initial }) {
+  const first =
+    all.find((e) => e.id === initial) || all.find((e) => e.id === project.groups[0]?.eventIds[0]) || all[0];
+  const raster = project.rasterMaps.find((m) => m.id === project.baseRasterId);
+  const [state, set] = useState({ id: first.id, region: false, filter: null });
+  const [read, setRead] = useState(false),
+    [page, setPage] = useState(null),
+    [playing, play] = useState(false);
+  const events = useMemo(() => sliceBy(all, state.filter), [all, state.filter]);
+  const index = events.findIndex((e) => e.id === state.id),
+    event = events[index];
+  const places = useMemo(() => {
+    const result = new Map();
+    for (const e of events) if (e.site && !result.has(e.site.id)) result.set(e.site.id, e);
+    if (event.site) result.set(event.site.id, event);
+    return result;
+  }, [events, event]);
+  function choose(e) {
+    if (!e) return;
+    set((prev) => selectEvent(prev, e));
+    play(false);
+  }
+  function filter(f, e) {
+    const start = e ?? sliceBy(all, f)[0];
+    setPage(null);
+    play(false);
+    set((prev) => ({ ...selectEvent(prev, start), filter: f }));
+  }
+  function toggle() {
+    if (!playing && index === events.length - 1) choose(events[0]);
+    play(!playing);
+  }
+  function open(p) {
+    play(false);
+    setPage(p);
+  }
+  function leave() {
+    set((prev) => ({ ...prev, region: false }));
+  }
+  useEffect(() => {
+    if (!playing) return;
+    if (index === events.length - 1) {
+      play(false);
+      return;
+    }
+    const timer = setTimeout(() => set((prev) => selectEvent(prev, events[index + 1])), 6500);
+    return () => clearTimeout(timer);
+  }, [playing, index, events]);
+  useEffect(() => {
+    function key(e) {
+      if (page || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'INPUT')
+        return;
+      if (e.key === 'Escape') {
+        if (read) setRead(false);
+        else leave();
+      }
+      if (e.key === 'ArrowLeft') choose(events[index - 1]);
+      if (e.key === 'ArrowRight') choose(events[index + 1]);
+      if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
+        e.preventDefault();
+        toggle();
+      }
+    }
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  return (
+    <FontScope preset={1}>
+      <header className="mast">
+        <div className="brand-name">
+          <span>✧</span> 世界图志 <small>{local ? '本机存档' : 'ATLAS / 1999'}</small>
+        </div>
+        <NavigationMenu
+          aria-label="图志导航"
+          items={[
+            { id: 'world', label: '世界', active: !state.filter && !state.region },
+            { id: 'groups', label: '章节', active: state.filter?.field === 'groups' },
+            { id: 'cast', label: '人物', active: state.filter?.field === 'cast' },
+            { id: 'archive', label: '档案' },
+          ]}
+          onSelect={({ id, label }) => {
+            if (id !== 'world') return open(label);
+            leave();
+            filter(null, event);
+            setRead(false);
+          }}
+        />
+        <IconButton variant="ghost" className="find" aria-label="查找档案" onClick={() => open('查找档案')}>
+          <Icon viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5" fill="none">
+            <circle cx="10" cy="10" r="7.5" />
+            <path d="m16 16 6 6" />
+          </Icon>
+        </IconButton>
+        <Link href={'?editor&from=atlas&event=' + encodeURIComponent(event.id)}>编辑器 ↗</Link>
+      </header>
+      <main>
+        <Stage
+          raster={raster}
+          event={event}
+          places={places}
+          region={state.region}
+          choose={choose}
+          leave={leave}
+        />
+
+        <Archive
+          event={event}
+          read={read}
+          region={state.region}
+          filter={filter}
+          toggleRead={() => {
+            setRead(!read);
+            play(false);
+          }}
+          toggleRegion={() => {
+            play(false);
+            set((prev) => ({ ...prev, region: true }));
+          }}
+        />
+      </main>
+      {state.filter && (
+        <Tag
+          variant="archive"
+          tone="gold"
+          className="clear-filter"
+          removeLabel="清除筛选"
+          onRemove={() => filter(null, event)}
+        >
+          {state.filter.name}　{index + 1}/{events.length}
+        </Tag>
+      )}
+      <Reel
+        key={state.filter?.id}
+        events={events}
+        index={index}
+        choose={choose}
+        playing={playing}
+        toggle={toggle}
+        pause={() => play(false)}
+      />
+      {page && (
+        <Directory
+          page={page}
+          project={project}
+          all={all}
+          close={() => setPage(null)}
+          filter={filter}
+          choose={(e) => filter(null, e)}
+        />
+      )}
+    </FontScope>
+  );
+}

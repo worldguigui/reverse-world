@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "atlas:build": "node tools/build-atlas.mjs",
+    "verify:atlas": "node --test tools/atlas.test.mjs",
+    "verify:atlas-ui": "node --test tools/atlas-ui.test.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "server": "node server/index.js",
@@ -13,7 +16,11 @@
     "verify:mask": "node scripts/verify-mask.mjs"
   },
   "dependencies": {
+    "@pixi-spine/base": "^4.0.6",
+    "@pixi-spine/runtime-3.8": "^4.0.6",
+    "archive-ui-react": "file:vendor/archive-ui-react-1.1.1.tgz",
     "fflate": "^0.8.3",
+    "pixi.js": "^7.4.3",
     "polygon-clipping": "^0.15.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -21,7 +28,9 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@vitejs/plugin-react": "^6.1.2",
+    "pngjs": "^7.0.0",
     "puppeteer-core": "^25.12.0",
     "vite": "^8.3.4"
   }

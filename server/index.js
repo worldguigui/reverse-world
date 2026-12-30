@@ -303,6 +303,13 @@ function methodNotAllowed(res, allow) {
 const server = http.createServer(async (req, res) => {
   try {
     const { pathname } = new URL(req.url, 'http://localhost');
+    if (pathname === '/api/music/coffee-v1.mp3') {
+      if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
+      const track = await readFile(new URL('./coffee.mp3',import.meta.url));
+      res.writeHead(200, {'Content-Type':'audio/mpeg','Content-Length':track.length,
+        'Cache-Control':'public, max-age=31536000, immutable'});
+      return res.end(track);
+    }
 
     if (pathname === '/api/health') {
       if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
@@ -352,7 +359,7 @@ server.requestTimeout = 600_000;
 
 await mkdir(DATA_DIR, { recursive: true });
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, process.env.WORLD_BIND || '0.0.0.0', () => {
   console.log(`[api] listening on ${PORT}, data dir: ${DATA_DIR}`
     + (EXPECTED_DIGEST ? '' : '，云端存档未启用（未设置 WORLD_TOKEN）'));
 });

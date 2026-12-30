@@ -5,7 +5,7 @@ WORKDIR /app
 
 COPY package.json ./
 COPY src/core/project.js src/core/datetime.js ./src/core/
-COPY server/index.js ./server/
+COPY server/index.js server/coffee.mp3 ./server/
 
 # 数据目录归 node 用户所有；首次挂载空命名卷时会继承这个属主
 RUN mkdir -p /data && chown node:node /data

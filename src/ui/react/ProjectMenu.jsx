@@ -1,5 +1,6 @@
 import { pickFile } from '../../utils/files.js';
 import { useStore } from '../../store/index.js';
+import { session } from '../../session.js';
 
 /**
  * 项目菜单：世界级操作（新建 / 示例 / 导入导出）与几个数据生成入口。
@@ -23,6 +24,16 @@ export function ProjectMenu({ onClose, onWorkshop }) {
   return (
     // 菜单内部的点击不该冒泡到 document，否则会立刻把菜单关掉
     <div className="menu glass" onClick={(e) => e.stopPropagation()}>
+      {item('在地球仪中阅读', async () => {
+        const { project, selection, lastEventId, toast, viewMode } = useStore.getState();
+        if (viewMode) return toast('请先在编辑器中打开项目');
+        if (!(await session.autosaver?.flush(project))) return toast('保存失败，已保留当前页面，请先导出项目');
+        const url = new URL('./', location.href);
+        const id = selection?.kind === 'event' ? selection.id : lastEventId;
+        if (id && project.events.some(e => e.id === id)) url.searchParams.set('event', id);
+        location.assign(url);
+      })}
+      <div className="menu-sep" />
       {item('新建空白世界', newProject)}
       {item('载入示例世界', loadSample)}
       <div className="menu-sep" />

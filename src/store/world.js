@@ -143,7 +143,7 @@ export const createWorldSlice = (set, get) => ({
     session.gridCache.clear();
     const fresh = P.createProject();
     set({
-      project: fresh, cursor: 0, selection: null, mode: 'browse', newCharacterId: null,
+      project: fresh, cursor: 0, selection: null, lastEventId: null, mode: 'browse', newCharacterId: null,
       overviewOpen: true,
       eventDraft: {}, drawCoords: [], pendingCoords: null, drawForm: blankDrawForm(),
       // 换了世界就回到「全部」：上一个世界的章节 id 与姓名快照在新世界里毫无意义
@@ -182,7 +182,7 @@ export const createWorldSlice = (set, get) => ({
     set({
       project, cursor, viewFilter,
       derived: buildDerived(project, cursor, viewFilter),
-      selection: null, mode: 'browse', newCharacterId: null, overviewOpen: true,
+      selection: null, lastEventId: null, mode: 'browse', newCharacterId: null, overviewOpen: true,
       eventDraft: {}, drawCoords: [], pendingCoords: null, drawForm: blankDrawForm(),
     });
     get().mutateProject(() => {});

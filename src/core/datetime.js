@@ -85,7 +85,7 @@ export function normalizeTime(value) {
  * 没写的部分保持 null——比较时再补默认值，展示时据此决定要不要写月日时分秒。
  */
 const PARTS_RE = /^(-?\d{1,6})(?:-(\d{1,2})(?:-(\d{1,2})(?:T(\d{1,2})(?::(\d{1,2})(?::(\d{1,2}))?)?)?)?)?$/;
-function timeParts(value) {
+export function timeParts(value) {
   if (typeof value !== 'string') return null;
   const { head, note } = splitNote(value);
   const m = PARTS_RE.exec(head);

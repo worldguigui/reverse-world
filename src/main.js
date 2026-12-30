@@ -489,6 +489,11 @@ async function main() {
       store.getState().setLoading(null);
     }
   }
+  if (!viewMode && params.get('from') === 'atlas') {
+    if (restored.status === 'empty') await store.getState().loadSample();
+    const id = params.get('event');
+    if (id) store.getState().jumpToEvent(id);
+  }
   installAPI({
     ctx: store.getState(),
     project: () => store.getState().project,

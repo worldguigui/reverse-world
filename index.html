@@ -12,30 +12,6 @@
   <link rel="manifest" href="./site.webmanifest" />
   <link rel="icon" href="./favicon.ico" type="image/x-icon" />
   <style>
-    /* 本地字体：不依赖网络加载，发布构建时随 public/fonts 一起复制。
-       Inter 管英文与数字，Noto Sans SC 管中文，Cormorant 只用于少量装饰性西文。 */
-    @font-face {
-      font-family: "Inter";
-      src: url("fonts/Inter-Variable.ttf") format("truetype");
-      font-weight: 100 900;
-      font-style: normal;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: "Noto Sans SC";
-      src: url("fonts/NotoSansSC-Variable.ttf") format("truetype");
-      font-weight: 100 900;
-      font-style: normal;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: "Cormorant Garamond";
-      src: url("fonts/CormorantGaramond-Variable.ttf") format("truetype");
-      font-weight: 300 700;
-      font-style: normal;
-      font-display: swap;
-    }
-
     /* 复古档案色板：墨黑与炭褐承担大面积背景，旧纸白建立文字层级，
        铜橙只给品牌、主操作、选中态与时间游标；人物/路线/区域的业务色不在其中。 */
     :root {
@@ -80,8 +56,9 @@
 
       --on-accent: #11100f;
 
-      --font-ui: "Inter", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-      --font-editorial: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+      /* 阅读页和编辑器只使用设备已安装的字体。 */
+      --font-ui: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-editorial: Georgia, "Times New Roman", "Songti SC", STSong, SimSun, "Noto Serif CJK SC", serif;
 
       --radius-sm: 2px;
       --radius: 4px;
@@ -494,7 +471,7 @@
     .tag-chip {
       display: inline-block; min-width: 0; flex: 0 1 auto;
       max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-family: var(--font-ui);
       font-size: 10px; font-weight: 400; line-height: 1.5;
       color: var(--text-muted);
     }
@@ -695,12 +672,10 @@
       min-width: 0;
     }
 
-    /* 卡片四级文本的字体分工：时间以 Inter 优先（拉丁数字走 Inter、中文回落
-       Noto Sans SC）；备注 / 标题 / 标签整体钉在 Noto Sans SC——其中的拉丁
-       字符与中文保持同一字形，不再被 Inter 抢走 */
+    /* 编年史卡片沿用系统界面字体。 */
     .chr-time {
       display: block;
-      font-family: "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-family: var(--font-ui);
       font-size: 12px;
       font-weight: 400;
       line-height: 1.4;
@@ -720,7 +695,7 @@
       -webkit-line-clamp: 2;
       line-clamp: 2;
       overflow: hidden;
-      font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-family: var(--font-ui);
       font-size: 11px;
       font-weight: 400;
       line-height: 1.5;
@@ -729,7 +704,7 @@
     }
 
     .chr-name {
-      font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-family: var(--font-ui);
       font-size: 15px;
       font-weight: 500;
       line-height: 1.4;
@@ -1230,6 +1205,6 @@
     </div>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/entry.js"></script>
 </body>
 </html>

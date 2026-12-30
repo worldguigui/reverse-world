@@ -1,0 +1,139 @@
+.atlas-case {
+  --edge: 1.4%;
+  --hinge: 15%;
+  --front: 85%;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  --case-leather: linear-gradient(100deg, #1d1421, #392b3a 50%, #211925);
+  color: #e2d7c5;
+  pointer-events: none;
+}
+.case-interior {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#170f1dce, #21162755 57%, #130c19c9);
+  opacity: var(--veil, 1);
+  backdrop-filter: blur(var(--fog, 10px));
+}
+.case-rim {
+  position: absolute;
+  inset: var(--hinge) var(--edge) auto;
+  height: calc(var(--front) - var(--hinge));
+  border: clamp(6px, 1.55vmin, 20px) solid #251a29;
+  border-top: 2.4vmin solid #110d14;
+  outline: 1vmin solid #110c13;
+  box-shadow:
+    0 0 0 100vmax #100d11,
+    inset 0 0 5vmin #0b070f;
+  box-sizing: border-box;
+}
+.case-lid {
+  position: absolute;
+  inset: var(--hinge) var(--edge) auto;
+  height: var(--lid-depth);
+  transform-origin: 50% 0 calc(-1 * var(--thickness));
+  transform: rotateX(var(--turn, 40deg));
+  transform-style: preserve-3d;
+}
+.case-face,
+.case-lining {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  background: #1e1822;
+  box-shadow: inset 0 0 0 2px #110d14;
+  overflow: hidden;
+}
+.case-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+}
+.case-lining {
+  transform: translateZ(calc(-1 * var(--thickness))) rotateX(180deg);
+  background: linear-gradient(105deg, #1b151e, #3e3242 60%, #211a25);
+  border: 1.2vmin solid #170f19;
+  box-shadow:
+    inset 0 0 0 3px #100b13,
+    inset 0 0 6vmin #160e1b;
+}
+.case-upper-edge,
+.case-front {
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--case-leather);
+  box-shadow:
+    inset 0 2px 0 #655367,
+    inset 0 -2px 0 #130d16,
+    inset 0 0 12px #100b1340;
+}
+.case-upper-edge {
+  inset: 100% 0 auto;
+  height: var(--thickness);
+  transform-origin: top;
+  transform: rotateX(-90deg);
+  border-bottom: clamp(2px, 0.52vh, 6px) solid #0a070c;
+  box-shadow:
+    inset 0 3px 2px #100b13,
+    inset 0 -2px 0 #584359,
+    0 5px 12px #09060d9c;
+}
+.case-front {
+  top: var(--front);
+  left: var(--edge);
+  right: var(--edge);
+  height: 13%;
+  border-top: 1px solid #0a070c;
+}
+.case-front svg {
+  display: block;
+  position: absolute;
+  width: min(42vw, 35vh);
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%) scaleY(-0.82);
+  transform-origin: 50% 50%;
+  filter: brightness(0.82) drop-shadow(0 -3px 3px #120a0f);
+}
+.case-progress {
+  position: absolute;
+  top: 39%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  text-shadow:
+    0 2px 6px black,
+    0 0 24px #120916;
+}
+.case-progress span {
+  font:
+    italic clamp(38px, 5.6vw, 98px) Georgia,
+    serif;
+}
+.case-progress em {
+  display: block;
+  font:
+    clamp(12px, 1vw, 17px) SimSun,
+    serif;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  margin-top: 1em;
+}
+.atlas-case.complete {
+  animation: case-clear 0.65s ease-out forwards;
+}
+@keyframes case-clear {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas-case.complete {
+    animation: none;
+    visibility: hidden;
+  }
+}

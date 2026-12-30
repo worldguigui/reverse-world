@@ -1,0 +1,366 @@
+#atlas .study-desk {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --edge: calc(var(--aside) + 3vw);
+}
+#atlas .timekeeper {
+  position: absolute;
+  right: var(--edge);
+  bottom: 12%;
+  width: min(24vw, 44vh);
+  height: auto;
+  filter: drop-shadow(12px 8px 16px #130e0bbb);
+  user-select: none;
+}
+#atlas .stage .viewport {
+  right: calc(var(--aside) + 20vw);
+  bottom: 17%;
+  left: 6vw;
+}
+#atlas .walnut {
+  position: absolute;
+  inset: 83% 0 0;
+  background:
+    linear-gradient(100deg, #210d0530, transparent 40%, #170f0630),
+    url('/atlas/bureau.png') center/100% 100%;
+  box-shadow: 0 -5px 16px #12090480;
+}
+#atlas .walnut:after {
+  content: '';
+  position: absolute;
+  right: var(--edge);
+  width: 28%;
+  top: 0;
+  height: 64%;
+  background: radial-gradient(ellipse at center top, #100806de, transparent 69%);
+}
+#atlas .stage {
+  overflow: visible;
+}
+#atlas .room {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+#atlas .room:before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--head)) 0 calc(-1 * var(--bottom));
+  background:
+    linear-gradient(#0a0e0eb0, transparent 18%, transparent 60%, #0b0d0e 95%),
+    url('/atlas/study.webp') center/cover;
+}
+#atlas .room:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, #ffd69815, transparent 57%);
+  animation: lightfall 11s ease-in-out infinite alternate;
+}
+@keyframes lightfall {
+  to {
+    opacity: 0.2;
+  }
+}
+#atlas .timekeeper img,
+#atlas .gramophone img {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+#atlas .gramophone {
+  position: absolute;
+  bottom: 2%;
+  left: 7%;
+  width: min(16vw, 26cqh);
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #ffe4ac;
+  pointer-events: auto;
+  cursor: pointer;
+  filter: drop-shadow(0 6px 6px #150903de);
+}
+#atlas .gramophone:hover {
+  filter: drop-shadow(0 0 8px #ffc37263) brightness(1.16);
+}
+#atlas .zoom {
+  bottom: 20%;
+}
+#atlas .city-desk .timekeeper {
+  display: none;
+}
+#atlas .stage[aria-label='区域模型'] .viewport {
+  right: calc(var(--aside) + 1vw);
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .study-desk {
+    bottom: 0;
+    --edge: -4%;
+  }
+  #atlas .stage .viewport,
+  #atlas .stage[aria-label='区域模型'] .viewport {
+    right: 0;
+    left: 0;
+    bottom: 24%;
+  }
+  #atlas .timekeeper {
+    width: min(36vw, 19vh);
+    bottom: 7%;
+  }
+  #atlas .walnut {
+    position: absolute;
+    inset: 83% 0 0;
+    background:
+      linear-gradient(100deg, #210d0530, transparent 40%, #170f0630),
+      url('/atlas/bureau.png') center/100% 100%;
+    box-shadow: 0 -5px 16px #12090480;
+  }
+  #atlas .gramophone {
+    left: 41%;
+    bottom: 5%;
+    height: auto;
+    width: min(23vw, 32cqh);
+  }
+  #atlas .zoom {
+    bottom: 12%;
+    z-index: 2;
+  }
+  #atlas .reading {
+    z-index: 4;
+  }
+}
+@media (max-height: 500px) {
+  #atlas .gramophone {
+    height: auto;
+    bottom: 2%;
+  }
+  #atlas .timekeeper {
+    max-height: 74%;
+    width: auto;
+  }
+}
+#atlas .timekeeper canvas {
+  width: 100%;
+  height: auto;
+}
+#atlas .timekeeper {
+  width: min(24vw, 54cqh);
+}
+#atlas .timekeeper img,
+#atlas .timekeeper canvas {
+  display: block;
+  filter: sepia(0.12) brightness(0.91);
+}
+#atlas .timekeeper canvas[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .timekeeper {
+    width: min(32vw, 33cqh);
+    right: -1%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #atlas .room:after {
+    animation: none;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .stage .viewport {
+    right: 9%;
+  }
+}
+
+#atlas .stage[aria-label='世界地球仪'] .viewport {
+  bottom: 3%;
+  z-index: 1;
+}
+#atlas .gramophone,
+#atlas .zoom,
+#atlas .model-credit {
+  z-index: 3;
+}
+#atlas .deck {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+#atlas .tonearm {
+  transform-origin: 465px 36px;
+  transform: rotate(-47deg);
+  filter: drop-shadow(5px 9px 4px #130a04aa);
+  transition:
+    transform 0.65s ease-in-out,
+    filter 0.25s;
+}
+#atlas [aria-pressed='true'] .tonearm {
+  transform: rotate(0deg);
+  filter: drop-shadow(2px 3px 2px #130a04aa);
+  transition:
+    transform 0.65s ease-in-out,
+    filter 0.25s 0.55s;
+}
+#atlas .record-label {
+  animation: vinyl-spin 1.8s linear infinite paused;
+}
+#atlas [aria-pressed='true'] .record-label {
+  animation-play-state: running;
+}
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .stage[aria-label='世界地球仪'] .viewport {
+    right: 13%;
+    bottom: 1%;
+  }
+  #atlas .gramophone {
+    left: 5%;
+    bottom: 2%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #atlas .deck .tonearm {
+    transition: none;
+  }
+  #atlas .record-label {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .stage[aria-label='世界地球仪'] .zoom {
+    top: 2%;
+    right: 1%;
+    left: auto;
+    bottom: auto;
+    display: grid;
+  }
+}
+
+#atlas .desk-frame {
+  position: absolute;
+  inset: 0 calc(var(--aside) + 20vw) 3% 6vw;
+  pointer-events: none;
+}
+#atlas .stage[aria-label='世界地球仪'] .room .viewport {
+  inset: calc(-1 * var(--head)) 0 auto;
+  height: 100dvh;
+}
+#atlas .viewport canvas {
+  display: block;
+}
+#atlas .viewport[data-radius]:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#100d09ed, transparent 17%, transparent 60%, #110d09aa 83%, #090807);
+  opacity: var(--map-fade, 0);
+}
+
+#atlas .room .timekeeper {
+  z-index: 2;
+  bottom: 17%;
+}
+
+#atlas .gramophone {
+  bottom: 4%;
+}
+#atlas .paper-moth {
+  position: absolute;
+  top: 38%;
+  left: 91%;
+  width: min(4.6vw, 9cqh);
+  filter: drop-shadow(2px 4px 3px #130800aa);
+  animation: flight 22s ease-in-out infinite;
+}
+#atlas .flutter {
+  animation: wings 0.48s ease-in-out alternate infinite;
+}
+@keyframes wings {
+  to {
+    transform: scaleX(0.42);
+  }
+}
+@keyframes flight {
+  0%,
+  4%,
+  43%,
+  100% {
+    transform: scale(0.35) rotate(12deg);
+    opacity: 0;
+  }
+  6%,
+  41% {
+    transform: scale(0.55) rotate(12deg);
+    opacity: 1;
+  }
+  14% {
+    transform: translate(-12vw, -2cqh) rotate(-40deg);
+  }
+  22% {
+    transform: translate(-25vw, -5cqh) rotate(-5deg);
+  }
+  30% {
+    transform: translate(-26vw, -12cqh) rotate(24deg);
+  }
+  37% {
+    transform: translate(-23vw, -5cqh) rotate(38deg);
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .desk-frame {
+    inset: 0 13% 1% 0;
+  }
+  #atlas .paper-moth {
+    display: none;
+  }
+  #atlas .room .timekeeper {
+    bottom: 17%;
+  }
+
+  #atlas .gramophone {
+    bottom: 3%;
+  }
+}
+
+#atlas .close-up .walnut {
+  z-index: 2;
+}
+#atlas .model-credit {
+  position: absolute;
+  right: calc(var(--edge) + min(12vw, 27cqh));
+  transform: translateX(50%);
+  bottom: 4%;
+  font:
+    10px Georgia,
+    serif;
+  color: #e5ce99;
+  text-shadow: 0 1px 3px black;
+  text-decoration: none;
+  pointer-events: auto;
+}
+#atlas .city-desk .model-credit {
+  display: none;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #atlas .model-credit {
+    right: 14%;
+    font-size: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #atlas .paper-moth {
+    display: none;
+  }
+}

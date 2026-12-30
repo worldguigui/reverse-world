@@ -1,0 +1,215 @@
+import { Conversation } from './Conversation.jsx';
+import { useEffect, useRef, useState } from 'react';
+
+async function loadRecord() {
+  const url = '/api/music/coffee-v1.mp3';
+  let cache;
+  try {
+    cache = await window.caches.open('atlas-music-v1');
+    const saved = await cache.match(url);
+    if (saved) return saved.blob();
+  } catch {
+    /* Private browsing can disable Cache Storage. */
+  }
+  const response = await fetch(url);
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/')) throw Error('音轨不可用');
+  if (cache) await cache.put(url, response.clone()).catch(() => {});
+  return response.blob();
+}
+
+export function Desk({ region, site }) {
+  const audio = useRef(null);
+  const [state, set] = useState('idle');
+  useEffect(() => {
+    const player = audio.current;
+    return () => {
+      player.pause();
+      if (player.src) URL.revokeObjectURL(player.src);
+    };
+  }, []);
+  async function press() {
+    const player = audio.current;
+    if (!player.paused) {
+      player.pause();
+      return;
+    }
+    set('loading');
+    try {
+      if (!player.src) {
+        const blob = await loadRecord();
+        if (!player.isConnected) return;
+        player.src = URL.createObjectURL(blob);
+        player.volume = 0.38;
+      }
+      await player.play();
+    } catch {
+      set('error');
+    }
+  }
+  const playing = state === 'playing';
+  const label = playing
+    ? '暂停唱片'
+    : state === 'loading'
+      ? '唱片载入中'
+      : state === 'error'
+        ? '重试播放'
+        : '播放唱片';
+  return (
+    <div className={'study-desk' + (region ? ' city-desk' : '')}>
+      <Timekeeper region={region} site={site} playing={playing} />
+      <div className="walnut">
+        <svg className="paper-moth" viewBox="-55 -42 110 84" aria-hidden="true">
+          <defs>
+            <g id="engraved-wing" stroke="#39291a" strokeWidth="2" fill="#dfc795">
+              <path d="M0 0Q21 -36 51 -32Q55 -8 30 4Q42 31 19 32Q4 27 0 0Z" />
+              <path d="M4 0L48 -28M5 1L44 -13M6 1L29 4M9 6L26 25M5 0L14 24" fill="none" />
+              <path d="M16 -10Q33 -29 45 -27Q44 -5 16 -10Z" fill="#341d14" />
+              <circle cx="33" cy="-16" r="6" fill="#d39845" />
+              <circle cx="22" cy="15" r="6" fill="#1c3231" />
+            </g>
+          </defs>
+          <g className="flutter">
+            <use href="#engraved-wing" />
+            <use href="#engraved-wing" transform="scale(-1 1)" />
+          </g>
+          <path d="M-15 -30Q-1 -25 0 -8Q3 -26 16 -30" stroke="#e7c98e" fill="none" strokeWidth="2" />
+          <ellipse rx="5" ry="22" fill="#291d12" />
+          <circle r="12" fill="#f6dfb4" stroke="#855224" strokeWidth="3" />
+          <path d="M-6 -5L0 0V-9" fill="none" stroke="#321c0a" strokeWidth="2" />
+        </svg>
+      </div>
+      <audio
+        ref={audio}
+        loop
+        onPlaying={() => set('playing')}
+        onPause={() => set('idle')}
+        onError={() => set('error')}
+      />
+      <button
+        type="button"
+        className="gramophone"
+        aria-label={label}
+        aria-pressed={playing}
+        disabled={state === 'loading'}
+        onClick={press}
+        aria-busy={state === 'loading'}
+      >
+        <img src="./atlas/player.png" alt="" /> <Pickup />
+      </button>
+    </div>
+  );
+}
+function Timekeeper({ region, site, playing }) {
+  const rig = useRef(null);
+  const ref = useRef(null);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    import('./vertin.js')
+      .then(({ mountVertin }) => {
+        if (!signal.aborted) return mountVertin(ref.current, signal);
+      })
+      .then((actor) => {
+        if (!signal.aborted) {
+          rig.current = actor;
+          setLive(true);
+        }
+      })
+      .catch((error) => {
+        if (!signal.aborted) console.warn('维尔汀动画加载失败', error.message);
+        controller.abort();
+      });
+    return () => {
+      rig.current = null;
+      controller.abort();
+    };
+  }, []);
+  return (
+    <>
+      <div className="timekeeper">
+        {!live && <img alt="维尔汀" src="./atlas/vertin/portrait.png" />}
+        <canvas ref={ref} role="img" aria-label="维尔汀" hidden={!live} />
+        {!region && <Conversation key={site?.id} rig={rig} place={site?.name} playing={playing} />}
+      </div>
+      <a
+        className="model-credit"
+        href="https://github.com/Yu-Misaka/Reverse1999-OST/tree/main/Live2D/v2t-504301"
+        target="_blank"
+        rel="noreferrer"
+        title="维尔汀 · 深蓝互动 · 素材整理 Yu-Misaka / Reverse1999-OST"
+      >
+        © BLUEPOCH ↗
+      </a>
+    </>
+  );
+}
+
+// The original photo includes a fixed pickup. Rebuild the deck above its plinth.
+function Pickup() {
+  return (
+    <svg className="deck" viewBox="0 0 540 270" aria-hidden="true">
+      <defs>
+        <linearGradient id="deck-wood" x2="0.2" y2="1">
+          <stop stopColor="#391d11" />
+          <stop offset=".6" stopColor="#744125" />
+          <stop offset="1" stopColor="#492615" />
+        </linearGradient>
+        <linearGradient id="pickup-metal" x2=".35" y2="1">
+          {['#6c3611', '#f8cb79', '#9e5b24', '#ffe7ac', '#8a4513'].map((c, i) => (
+            <stop key={c} offset={i / 4} stopColor={c} />
+          ))}
+        </linearGradient>
+        <linearGradient id="grooves">
+          <stop stopColor="#12100f" />
+          <stop offset=".25" stopColor="#433c38" />
+          <stop offset=".54" stopColor="#0e0d0e" />
+          <stop offset=".8" stopColor="#2e2924" />
+          <stop offset="1" stopColor="#080709" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#deck-wood)" d="M260 23H492L512 113L415 130L370 163H275Z" />
+      <ellipse
+        cx="227"
+        cy="85"
+        rx="185"
+        ry="76"
+        fill="url(#grooves)"
+        stroke="url(#pickup-metal)"
+        strokeWidth="4"
+      />
+      {Array.from({ length: 25 }, (_, i) => (
+        <ellipse
+          key={i}
+          cx="227"
+          cy="85"
+          rx={63 + i * 5}
+          ry={26 + i * 2}
+          stroke="#d4bd94"
+          strokeOpacity=".14"
+          fill="none"
+        />
+      ))}
+      <g transform="translate(227 85) scale(1 .41)">
+        <g className="record-label">
+          <circle r="59" fill="#762319" stroke="#d39851" strokeWidth="3" />
+          <path d="M-36 -22Q0 -54 36 -22" fill="none" stroke="#ffdb90" strokeWidth="9" />
+          <circle cy="35" r="7" fill="#edc991" />
+        </g>
+      </g>
+      <path d="M227 84V71" stroke="url(#pickup-metal)" strokeWidth="11" />
+      <ellipse cx="463" cy="53" rx="37" ry="24" fill="url(#pickup-metal)" />
+      <g className="tonearm">
+        <path d="M465 37Q424 37 407 75T318 122" fill="none" stroke="#381c0c" strokeWidth="20" />
+        <path d="M465 36Q424 36 407 74T318 121" fill="none" stroke="url(#pickup-metal)" strokeWidth="15" />
+        <path d="M465 32Q424 32 407 70T318 117" fill="none" stroke="#ffe9ae" strokeWidth="3" />
+        <g transform="translate(319 121) rotate(-18)">
+          <rect x="-23" y="-11" width="48" height="28" rx="5" fill="#26150d" />
+          <rect x="-23" y="-14" width="48" height="22" rx="5" fill="url(#pickup-metal)" />
+          <circle r="4" fill="#503018" />
+        </g>
+      </g>
+      <circle cx="465" cy="36" r="24" fill="url(#pickup-metal)" stroke="#4a2714" strokeWidth="4" />
+    </svg>
+  );
+}
