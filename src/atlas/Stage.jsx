@@ -579,7 +579,9 @@ function storyYear(event) {
     ?? event.date?.match(/\d{4}/)?.[0];
 }
 
-export function Stage({ event, region, all, chapters, events, groupId, choose, enter, places, openChapter, leave, raster, quiet, reading }) {
+export function Stage({ scenery, event, region, all, chapters, events, groupId, choose, enter, places, openChapter, leave, raster, quiet, reading }) {
+  const {main,assets}=scenery;
+  const roomImage=assets[main.room]?.src;
   const [useMap, setUseMap] = useState(false);
   const host = useRef(null),
     api = useRef(null);
@@ -601,6 +603,14 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
   const route = city ? sceneRoute(events,event,groupId) : [];
   const step = route.indexOf(event);
   const take = city ? shotFor(event) : null;
+  useEffect(()=>{
+    const src=assets[take?.sound]?.src;
+    if (!src) return;
+    const clip=new Audio(src);
+    clip.volume=main.volume;
+    clip.play().catch(()=>{});
+    return ()=>{clip.pause();clip.removeAttribute('src');};
+  },[city,event.id,take?.sound,assets,main.volume]);
   const shot = scenePan(route,event);
   const neighbours = city ? sceneWindow(events, event, groupId) : [];
   useEffect(() => {
@@ -631,7 +641,10 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
   }, [city, quiet, leave]);
   return (
     <section className="stage" aria-label={region ? '区域模型' : '世界地球仪'}>
-      <div className="room">
+      <div className="room" data-rain={main.rain} style={{
+        '--room-image':roomImage ? 'url("'+roomImage+'")' : undefined,
+        filter:main.brightness===1?undefined:'brightness('+main.brightness+')'
+      }}>
         <WindowRain />
         <div className="desk-frame" aria-hidden="true" />
         <div className="viewport" ref={host}>
@@ -686,12 +699,12 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
               </button>
             ))}
         </div>
-        <Desk
+        <Desk main={main} assets={assets}
           region={region}
           site={event.site}
           context={{ quiet: !!region || quiet, reading, eventId: event.id, year: storyYear(event) }}
         />
-        {!region && <button type="button" className="desk-case" title="进入箱中书房"
+        {!region && main.intro && <button type="button" className="desk-case" title="进入箱中书房"
           aria-label="进入箱中书房" onClick={reopenCase} />}
       </div>
       {status && status !== globeLoading && status !== cityLoading && (

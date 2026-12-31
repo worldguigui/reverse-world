@@ -51,3 +51,11 @@
 .paper-maker {padding:9px 0}
 .paper-maker summary,.scene-editor a {color:#ffd599;cursor:pointer}
 .paper-maker canvas {width:100%;margin:8px 0;cursor:crosshair;background:repeating-conic-gradient(#333 0 25%,#555 25% 50%) 0 0/20px 20px}
+
+.room-mock {position:relative;overflow:hidden;background-position:center;background-size:cover}
+.room-mock img {position:absolute;transform-origin:center bottom}
+.mock-table {bottom:0;left:0;width:100%;height:17%}
+.mock-actor {width:28%;bottom:12%}
+.mock-player {width:21%;bottom:2%}
+.room-mock small {display:inline-block;margin:12px;background:#141818cc;padding:6px}
+@media(max-width:520px){.scene-editor strong{display:none}.scene-editor header{justify-content:space-around}}

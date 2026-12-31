@@ -51,7 +51,7 @@
   inset: calc(-1 * var(--head)) 0 calc(-1 * var(--bottom));
   background:
     linear-gradient(#0a0e0eb0, transparent 18%, transparent 60%, #0b0d0e 95%),
-    url('/atlas/study.webp') var(--study-x, 50%) center/cover no-repeat;
+    var(--room-image,url('/atlas/study.webp')) var(--study-x, 50%) center/cover no-repeat;
 }
 #atlas .study-back {clip-path:inset(0 0 0 calc(var(--glass-width,14%) - 1px))}
 #atlas .rain-window {clip-path:inset(0 calc(100% - var(--glass-width,14%)) 0 0)}
@@ -404,3 +404,7 @@
     display:flex;
   }
 }
+
+#atlas .room[data-rain=false] .rain-window canvas {visibility:hidden}
+#atlas .custom-actor {pointer-events:auto;background:none;border:none;padding:0}
+#atlas .actor-line {position:absolute;bottom:96%;left:0;background:#201b19eb;color:#ffe3af;padding:12px}

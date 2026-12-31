@@ -39,12 +39,13 @@ export async function start(root, query) {
     if (!res.ok) throw Error('示例档案载入失败');
     project = normalizeProject(await res.json());
   }
+  if (!project.scenery.main.intro) root.dataset.skipIntro='true';
   const editor = '?editor&from=atlas';
   const app = createRoot(root);
   if (!project.events.length) {
     app.render(
       <main>
-        <Stage
+        <Stage scenery={project.scenery}
           event={{}}
           places={new Map()}
           region={false}
@@ -314,7 +315,7 @@ function Reader({ project, all, local, initial }) {
         <Link href={'?editor&from=atlas&event=' + encodeURIComponent(event.id)}>编辑器 ↗</Link>
       </header>
       <main>
-        <Stage
+        <Stage scenery={project.scenery}
           raster={raster}
           quiet={!!page || playing}
           reading={read}

@@ -1,3 +1,4 @@
+import { RoomEditor } from './RoomEditor.jsx';
 import { PaperMaker } from './PaperMaker.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -104,6 +105,7 @@ export default function SceneEditor({project,initial,apply,close}) {
   const {past,future}=history.current;
   const [id,select] = useState(initial ?? 'ev_jurk20bt');
   const [layerId,pick] = useState('cut0');
+  const [room,setRoom]=useState(false);
   const [playing,play] = useState(false);
   const [asset,setAsset] = useState('');
   const [drag,setDrag] = useState(true);
@@ -198,10 +200,10 @@ export default function SceneEditor({project,initial,apply,close}) {
     } catch (e) { setError(e.message || '图片读取失败'); }
     finally { setBusy(false); }
   }
-  function art(label,value,set,empty) {
+  function art(label,value,set,empty,audio=false) {
     return <label>{label}<select aria-label={label} value={value || ''} onChange={e=>set(e.target.value)}>
       <option value="">{empty}</option>
-      {Object.entries(world.assets).map(([key,a])=><option key={key} value={key}>{a.name}</option>)}
+      {Object.entries(world.assets).filter(([,a])=>!!a.audio===audio).map(([key,a])=><option key={key} value={key}>{a.name}</option>)}
     </select></label>;
   }
   return createPortal(<dialog className="scene-editor" ref={dialog} onCancel={close}
@@ -209,12 +211,14 @@ export default function SceneEditor({project,initial,apply,close}) {
     onPointerUpCapture={()=>{history.current.active=false;history.current.grouped=false;}}
     aria-label="二级地图场景"  onKeyDown={e=>e.stopPropagation()}>
     <header><strong>二级地图场景</strong>
+      <button onClick={()=>{setRoom(!room);play(false);}}>{room?'地点场景':'主场景'}</button>
       <button disabled={!past.length} onClick={()=>undo(past,future)}>撤销</button>
       <button disabled={!future.length} onClick={()=>undo(future,past)}>重做</button>
       <button onClick={close}>取消</button>
       <button className="apply" disabled={busy} onClick={()=>apply(world)}>应用到世界</button>
     </header>
-    {!event ? <p>请先为事件指定地点或坐标，再编辑场景。</p> : <main>
+    {room && error && <p role="alert">{error}</p>}
+    {room ? <main><RoomEditor world={world} change={setWorld} upload={upload}/></main> : !event ? <p>请先为事件指定地点或坐标，再编辑场景。</p> : <main>
       <section className="scene-work">
         <Preview events={local} {...{event,pan,pick}} pose={drag && pose} move={transform}/>
         <div className="scene-tracks">
@@ -263,6 +267,7 @@ export default function SceneEditor({project,initial,apply,close}) {
         <label>天气<select aria-label="天气" value={take.weather||''} onChange={e=>camera({weather:e.target.value})}>
           <option value="">无</option><option value="storm">暴雨</option><option value="reverse">逆流暴雨</option>
         </select></label>
+        {art('进入音效',shot.sound,sound=>camera({sound}),'无 · 在主场景上传音频',true)}
         <h3>世界素材库</h3>
         <input aria-label="上传素材" type="file" disabled={busy} accept="image/png,image/jpeg,image/webp,image/svg+xml"
           onChange={e=>{upload(e.target.files[0]); e.target.value='';}}/>
@@ -273,7 +278,7 @@ export default function SceneEditor({project,initial,apply,close}) {
         }}><option disabled value="">从事件、人物、地点选取</option>
           {sources.map((row,i)=><option key={i} value={i}>{row.name||row.title}</option>)}
         </select></label>}
-        <div className="scene-gallery">{Object.entries(world.assets).map(([id,item])=>
+        <div className="scene-gallery">{Object.entries(world.assets).filter(([,a])=>!a.audio).map(([id,item])=>
           <button key={id} title={item.name} aria-pressed={asset===id} onClick={()=>setAsset(id)}>
             <img alt={item.name} src={item.src} loading="lazy"/>
           </button>)}</div>

@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 
 import { createRecord } from './record.js';
 
-export function Desk({ region, site, context }) {
+export function Desk({ region, site, context, main, assets }) {
+  const [talk,speak]=useState(false);
+  const actorStyle={
+    right:main.actorRight===3?undefined:'calc(var(--aside) + '+main.actorRight+'vw)',
+    scale:main.actorScale,transformOrigin:'center bottom'
+  };
   const audio = useRef(null);
   const [state, set] = useState('idle');
   useEffect(() => () => {
@@ -14,7 +19,7 @@ export function Desk({ region, site, context }) {
     const pause = state === 'playing';
     set('loading');
     try {
-      const player = audio.current ??= createRecord();
+      const player = audio.current ??= createRecord(assets[main.music]?.src,main.volume);
       if (pause) await player.pause();
       else await player.play();
       if (audio.current === player) set(pause ? 'idle' : 'playing');
@@ -34,8 +39,12 @@ export function Desk({ region, site, context }) {
         : '播放唱片';
   return (
     <div className={'study-desk' + (region ? ' city-desk' : '')}>
-      <Timekeeper site={site} playing={playing} context={context} />
-      <div className="walnut">
+      {main.actor && (main.portrait ?
+        <button className="timekeeper custom-actor" style={actorStyle} onClick={()=>speak(!talk)}>
+          <img src={assets[main.portrait].src} alt="人物"/>
+          {talk && main.line && <span className="actor-line">{main.line}</span>}
+        </button> : <Timekeeper site={site} playing={playing} context={context} style={actorStyle}/>)}
+      <div className="walnut" style={main.table?{backgroundImage:'url("'+assets[main.table].src+'")'}:undefined}>
         <svg className="paper-moth" viewBox="-55 -42 110 84" aria-hidden="true">
           <defs>
             <g id="engraved-wing" stroke="#39291a" strokeWidth="2" fill="#dfc795">
@@ -56,7 +65,7 @@ export function Desk({ region, site, context }) {
           <path d="M-6 -5L0 0V-9" fill="none" stroke="#321c0a" strokeWidth="2" />
         </svg>
       </div>
-      <button
+      {main.player && <button style={{left:main.playerLeft===7?undefined:main.playerLeft+'%',scale:main.playerScale}}
         type="button"
         className="gramophone"
         aria-label={label}
@@ -65,12 +74,12 @@ export function Desk({ region, site, context }) {
         onClick={press}
         aria-busy={state === 'loading'}
       >
-        <img src="./atlas/player.png" alt="" /> <Pickup />
-      </button>
+        <img src={assets[main.deck]?.src||"./atlas/player.png"} alt="" /> {!main.deck && <Pickup />}
+      </button>}
     </div>
   );
 }
-function Timekeeper({ site, playing, context }) {
+function Timekeeper({ site, playing, context, style }) {
   const rig = useRef(null);
   const ref = useRef(null);
   const [live, setLive] = useState(false);
@@ -98,7 +107,7 @@ function Timekeeper({ site, playing, context }) {
   }, []);
   return (
     <>
-      <div className="timekeeper">
+      <div className="timekeeper" style={style}>
         {!live && <img alt="维尔汀" src="./atlas/vertin/portrait.png" />}
         <canvas ref={ref} role="img" aria-label="维尔汀" hidden={!live} />
         <Conversation rig={rig} place={site?.name} playing={playing} context={context} room={ref} />

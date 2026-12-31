@@ -49,9 +49,9 @@ export function poseFor(layer, shot) {
 export function normalizeScenery(raw = {}) {
   const record = value => Object.entries(value && typeof value === 'object' ? value : {});
   const assets = {...library,...Object.fromEntries(record(raw?.assets).filter(([,a]) =>
-    typeof a?.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(a.src)
-  ).map(([id,a])=>[id,{name:String(a.name || id),src:a.src}]))};
-  const ref = id => typeof id === 'string' && Object.hasOwn(assets,id) ? id : '';
+    typeof a?.src === 'string' && /^data:(?:image\/(?:png|jpeg|webp)|audio\/(?:mpeg|mp4|wav|ogg|flac|webm));base64,/i.test(a.src)
+  ).map(([id,a])=>[id,{name:String(a.name || id),src:a.src,...(a.src.startsWith('data:audio/') && {audio:true})}]))};
+  const ref = (id,audio=false) => typeof id === 'string' && Object.hasOwn(assets,id) && !!assets[id].audio===audio ? id : '';
   const num = (v,min,max,fallback) => Number.isFinite(v) ? Math.max(min,Math.min(max,v)) : fallback;
   const pose = v => ({
     x:num(v.x,-8,8,0), y:num(v.y,-5,5,0), scale:num(v.scale,.05,4,1),
@@ -88,12 +88,22 @@ export function normalizeScenery(raw = {}) {
         ...(Number.isFinite(v.zoom) && {zoom:num(v.zoom,.4,2.5)}),
         ...(Number.isFinite(v.duration) && {duration:num(v.duration,0,6000)}),
         ...(['','storm','reverse'].includes(v.weather) && {weather:v.weather}),
+        ...(ref(v.sound,true) && {sound:v.sound}),
         illustration:ref(v.illustration), frames
       }];
     }));
     sites[key]={version:site.version===2?2:1,background:ref(site.background),illustration:ref(site.illustration),layers,shots};
   }
-  return {assets,sites};
+  const v=raw?.main??{};
+  const main={
+    room:ref(v.room),table:ref(v.table),deck:ref(v.deck),portrait:ref(v.portrait),music:ref(v.music,true),
+    line:typeof v.line==='string'?v.line:'',
+    brightness:num(v.brightness,.3,2,1),volume:num(v.volume,0,1,.38),
+    actorRight:num(v.actorRight,0,70,3),actorScale:num(v.actorScale,.3,2,1),
+    playerLeft:num(v.playerLeft,0,70,7),playerScale:num(v.playerScale,.3,2,1),
+    intro:v.intro!==false,rain:v.rain!==false,actor:v.actor!==false,player:v.player!==false,
+  };
+  return {assets,sites,main};
 }
 
 export function ease(t, mode) {

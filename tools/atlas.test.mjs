@@ -256,3 +256,19 @@ test('世界包内嵌剪纸，跨地点和事件图片去重，损坏包拒绝�
   assert.ok(loaded.scenery.assets.print_boat.src.startsWith('data:image/png;base64,'));
   await assert.rejects(importProjectFile(new File([bytes.slice(0,100)],'损坏.world')));
 });
+
+test('主场景图片、唱片和事件音效区分媒体类型，外链无效',()=>{
+  const settings=structuredClone(data);
+  const {assets,main,sites}=settings.scenery;
+  assets.chime={name:'音效',src:'data:audio/wav;base64,AQID'};
+  assets.external={name:'外部文件',src:'https://invalid.example/test'};
+  Object.assign(main,{music:'chime',portrait:'chime',table:'external',actor:false,volume:2});
+  sites.london.shots.ev_jurk20bt.sound='chime';
+  const out=normalizeProject(settings).scenery;
+  assert.equal(out.main.music,'chime');
+  assert.equal(out.main.portrait,'');
+  assert.equal(out.main.table,'');
+  assert.equal(out.main.volume,1);
+  assert.equal(out.main.actor,false);
+  assert.equal(out.sites.london.shots.ev_jurk20bt.sound,'chime');
+});

@@ -56,7 +56,7 @@ export function loadingCase() {
     return v * v * (3 - 2 * v);
   }
   function animate(now) {
-    if (!el.isConnected || (loaded && (!stage || reduced.matches)))
+    if (!el.isConnected || (loaded && (!stage || reduced.matches || atlas?.dataset.skipIntro==='true')))
       return finish();
     if (loaded && ready && start === undefined) {
       start = now;

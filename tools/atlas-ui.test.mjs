@@ -511,6 +511,9 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   await page.mouse.down();
   await page.mouse.move(480,350,{steps:3});
   await page.mouse.up();
+  await page.click('.scene-editor header button:first-of-type');
+  await page.select(control('静态人物'),'print_phone');
+  await page.select(control('桌面'),'print_river');
   await page.click('.scene-editor .apply');
   await page.waitForFunction(async()=>{
     const db = await new Promise(resolve=>{
@@ -526,6 +529,8 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   });
   await page.goto(url+'?event=ev_jurk20bt');
   await skipOpening(page);
+  await page.waitForSelector('.custom-actor img[src*="phone.png"]');
+  assert.match(await page.$eval('.walnut',el=>el.style.backgroundImage),/river.png/);
   await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
   await page.click('.pin[aria-pressed=true] span');
   await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
