@@ -136,7 +136,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
     const take = !!takeSettings.labels;
     const images = take ? [] : await Promise.all(clips.map(async item => {
       const source=item.sceneImage||item.image;
-      if (!source?.startsWith('data:image/') && !source?.startsWith('blob:') && !source?.startsWith('./atlas/prints/') && !source?.startsWith('./books/')) return null;
+      if (!source?.startsWith('data:image/') && !source?.startsWith('blob:') && !source?.startsWith('./atlas/prints/') && !source?.startsWith('./books/') && !source?.startsWith('./world-assets/')) return null;
       const image = new Image();
       image.src = source;
       try { await image.decode(); return image; } catch { return null; }

@@ -221,12 +221,12 @@ export async function importProjectFile(file) {
   return normalizeProject(JSON.parse(text));
 }
 
-export async function downloadPackage(project) {
-  const {packWorld}=await import('./worldPackage.js');
-  const bytes=await packWorld(project);
+export async function downloadPackage(project,website=false) {
+  const {packWorld,packDefaultWorld}=await import('./worldPackage.js');
+  const bytes=await (website?packDefaultWorld:packWorld)(project);
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
-  a.download=(project.name||'未命名世界')+'.world';
+  a.download=website?'website-default.zip':(project.name||'未命名世界')+'.world';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }

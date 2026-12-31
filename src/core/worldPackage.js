@@ -1,5 +1,7 @@
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { normalizeProject } from './project.js';
+import {categoryOf} from './assets.js';
+import {defaultIndex} from './defaultWorld.js';
 import { library } from './prints.js';
 
 const limit=256*1024*1024;
@@ -62,6 +64,43 @@ export async function packWorld(project, load=async src=>{
   files['manifest.json']=encode(manifest);
   for (const file of Object.values(files)) if (!Array.isArray(file)) size+=file.length;
   if (size>limit) throw Error('资源包展开后超过 256 MB');
+  return zipSync(files,{level:4});
+}
+
+const directories={'地图':'maps','场景插画':'illustrations','场景物件':'objects',
+  '人物素材':'characters','材质':'materials','音频':'audio','事件原图':'events'};
+
+// Keep filenames independent of user-provided names and asset IDs. A changed
+// portrait gets a new URL even when its asset ID stays the same.
+export async function packDefaultWorld(project,load=async path=>{
+  const res=await fetch(path);
+  if (!res.ok) throw Error('内置素材读取失败 · '+path);
+  return new Uint8Array(await res.arrayBuffer());
+}) {
+  const files=Object.create(null), paths=new Map();
+  const doc=structuredClone({...project,rasterMaps:[],baseRasterId:null});
+  let size=0;
+  for (const [id,a] of Object.entries(doc.scenery.assets)) {
+    const category=categoryOf(a);
+    a.category=category;
+    if (!paths.has(a.src)) {
+      const match=/^data:([^;]+);base64,/.exec(a.src);
+      const builtin=library[id]?.src===a.src;
+      if (!builtin && !typePattern.test(match?.[1])) throw Error('不支持的素材 · '+a.name);
+      const bytes=builtin?await load(a.src):decodeBytes(a.src.slice(match[0].length));
+      // Insecure HTTP development hosts may lack SubtleCrypto.
+      const token=crypto.subtle?new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)):crypto.getRandomValues(new Uint8Array(16));
+      const hash=Array.from(token.slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
+      const path='world-assets/'+directories[category]+'/'+hash+'.'+(builtin?'png':match[1].split('/')[1]);
+      if (!files[path]) size+=bytes.length;
+      if (size>limit) throw Error('默认资源包展开后超过 256 MB');
+      files[path]=[bytes,{level:0}];
+      paths.set(a.src,'./'+path);
+    }
+    a.src=paths.get(a.src);
+  }
+  files[defaultIndex]=strToU8(JSON.stringify(doc,null,2)+'\n');
+  if (size+files[defaultIndex].length>limit) throw Error('默认资源包展开后超过 256 MB');
   return zipSync(files,{level:4});
 }
 

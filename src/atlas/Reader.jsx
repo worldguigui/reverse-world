@@ -23,7 +23,7 @@ import {
 } from 'archive-ui-react';
 import 'archive-ui-react/style.css';
 import './reader.css';
-import { normalizeProject } from '../core/project.js';
+import {loadDefaultWorld} from '../core/defaultWorld.js';
 import { previewStoredProject } from '../core/storage.js';
 import { catalogue, chapterTitle, selectEvent, sliceBy } from './catalog.js';
 import { Stage } from './Stage.jsx';
@@ -36,11 +36,7 @@ export async function start(root, query) {
   const publication=slug ? await (await import('./published.js')).publishedBook(slug) : null;
   let project=publication?.project ?? await previewStoredProject();
   const local = !publication && !!project;
-  if (!project) {
-    const res = await fetch('./data/sample-world.json');
-    if (!res.ok) throw Error('示例档案载入失败');
-    project = normalizeProject(await res.json());
-  }
+  if (!project) project=await loadDefaultWorld();
   if (!project.scenery.main.intro) root.dataset.skipIntro='true';
   createRoot(root).render(
     <SharedWorld initialProject={project} publication={publication} local={local} initial={query.get('event')} />,

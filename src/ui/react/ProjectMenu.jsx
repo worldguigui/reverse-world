@@ -50,6 +50,14 @@ export function ProjectMenu({ onClose, onWorkshop }) {
         try { await downloadPackage(project); }
         catch (error) { toast('导出失败 · '+error.message); }
       })}
+      {item('导出网站默认资源包 (.zip)', async ()=>{
+        const {project,toast}=useStore.getState();
+        if (!project) return toast('请先打开一个世界');
+        try {
+          await downloadPackage(project,true);
+          toast('解压到 public/ 后重新构建。默认世界将自动生成真实地形。');
+        } catch (error) { toast('导出失败 · '+error.message); }
+      })}
       {item('创意工坊', onWorkshop)}
       <div className="menu-sep" />
       {item('世界概览', () => { setMode('browse'); openOverview(); })}
