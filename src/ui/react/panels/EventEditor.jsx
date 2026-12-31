@@ -3,7 +3,7 @@ import {Places} from './Places.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../../store/index.js';
-import { fileToDataUrl } from '../../../utils/files.js';
+import { readImageSource } from './media.js';
 import { useProjectRevision } from '../hooks.js';
 import { cleanTags } from '../../../core/project.js';
 import {
@@ -202,7 +202,7 @@ export function EventEditor({ id }) {
           onClick={async () => {
             const file = await pickImage();
             if (!file || !alive.current) return;
-            const image = await fileToDataUrl(file);
+            const image = await readImageSource(file);
             if (alive.current) patch({ image });
           }}
         >

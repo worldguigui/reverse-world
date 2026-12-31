@@ -86,7 +86,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
     replace(from.pop());
   }
   const {past,future}=history.current;
-  const all=useMemo(()=>sceneChoices(project),[project]);
+  const all=useMemo(()=>sceneChoices({...project,scenery:world}),[project,world.assets]);
   const [selected,choose]=useState(()=>all.find(e=>e.site.id===initialSite) ??
     all.find(e=>e.id===(initial??'ev_jurk20bt')) ?? all[0]);
   const select=id=>choose(all.find(e=>e.id===id));

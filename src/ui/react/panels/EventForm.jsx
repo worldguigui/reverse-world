@@ -2,7 +2,7 @@ import { WorldImagePicker } from './SceneButton.jsx';
 import {Places} from './Places.jsx';
 import { useEffect, useRef } from 'react';
 import { useStore } from '../../../store/index.js';
-import { fileToDataUrl } from '../../../utils/files.js';
+import { readImageSource } from './media.js';
 import {
   Labeled, AutoTextarea, TimeInput, CoordInput, CharacterPicker, GroupPicker, ItemImage,
   TagEditor,
@@ -98,7 +98,7 @@ export function EventForm() {
         onClick={async () => {
           const file = await pickImage();
           if (!file || !alive.current) return;
-          const image = await fileToDataUrl(file);
+          const image = await readImageSource(file);
           if (alive.current) saveDraft({ image });
         }}
       >

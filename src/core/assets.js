@@ -27,3 +27,29 @@ export function collectImages(p,uid) {
   }
   if (assets!==p.scenery.assets) p.scenery={...p.scenery,assets};
 }
+
+export function references(p,world,id) {
+  const uses=[];
+  const add=(value,label)=>{if(value===id) uses.push(label);};
+  for (const e of p.events) add(e.image,'事件 · '+e.title);
+  for (const c of p.characters) add(c.image,'人物 · '+c.name);
+  for (const l of p.places) {
+    add(l.image,'地点 · '+l.name);
+    for (const era of l.eras??[]) add(era.image,l.name+' · '+era.year);
+  }
+  for (const [key,label] of Object.entries({room:'背景',table:'桌面',portrait:'人物',deck:'唱片机',music:'音乐'}))
+    add(world.main[key],'主场景 · '+label);
+  const events=new Map(p.events.map(e=>[e.id,e.title]));
+  for (const [key,site] of Object.entries(world.sites)) {
+    const name=p.places.find(l=>'place:'+l.id===key)?.name??key;
+    add(site.background,name+' · 背景');
+    add(site.illustration,name+' · 地点插图');
+    for (const l of site.layers) add(l.asset,name+' · 图层 · '+l.name);
+    for (const [event,s] of Object.entries(site.shots)) {
+      const title=name+' · '+(events.get(event)??event);
+      add(s.illustration,title+' · 插图');
+      add(s.sound,title+' · 音效');
+    }
+  }
+  return uses;
+}

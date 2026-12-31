@@ -283,3 +283,15 @@ test('30 个事件与人物、地点、年代共享一张图',async()=>{
   assert.equal(JSON.stringify(p).split(image).length,2);
   assert.ok([...p.events,...p.characters,...p.places,...p.places[0].eras].every(v=>v.image==='1'));
 });
+
+test('引用位置包含年代、主场景、图层与每个事件镜头',async()=>{
+  const {references}=await import('../src/core/assets.js');
+  const p={events:[{id:'event',title:'下雨',image:'a'}],characters:[{name:'甲',image:'a'}],
+    places:[{id:'city',name:'松湾',image:'a',eras:[{year:1999,image:'a'}]}]};
+  const world={main:{portrait:'a',music:'b'},sites:{'place:city':{
+    background:'a',illustration:'a',layers:[{asset:'a',name:'树'}],
+    shots:{event:{illustration:'a',sound:'b'}}}}};
+  assert.equal(references(p,world,'a').length,9);
+  assert.deepEqual(references(p,world,'b'),['主场景 · 音乐','松湾 · 下雨 · 音效']);
+  assert.deepEqual(references(p,world,'c'),[]);
+});

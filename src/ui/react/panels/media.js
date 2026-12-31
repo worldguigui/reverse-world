@@ -1,6 +1,12 @@
+export async function readImageSource(file) {
+  const item=await readAsset(file);
+  if (item.audio) throw Error('请选择图片');
+  return item.src;
+}
+
 export async function readAsset(file) {
   const audio=/^audio\/(mpeg|mp4|ogg|wav|flac|webm)$/.test(file.type);
-  if (!audio && !['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)) throw Error('请选择 PNG、JPEG、WebP 或 SVG 图片');
+  if (!audio && !['image/gif','image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)) throw Error('请选择 PNG、JPEG、WebP、GIF、SVG 图片或受支持的音频');
   const src = await new Promise((resolve,reject)=>{
     const reader = new FileReader();
     reader.onload = ()=>resolve(reader.result);

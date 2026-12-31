@@ -21,7 +21,7 @@ export function SceneButton({project, eventId, siteId}) {
 }
 
 // Original illustrations stay independent of the scene's event-specific clippings.
-// The portable archive deduplicates the shared data URL.
+// Both fields refer to the same world asset table.
 export function WorldImagePicker({onPick}) {
   const assets=useStore(s=>s.project?.scenery?.assets);
   const images=Object.keys(assets??{}).filter(id=>assets[id].src.startsWith('data:image/'));

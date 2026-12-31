@@ -4,7 +4,7 @@ import { useStore } from '../../../store/index.js';
 import { uid } from '../../../core/project.js';
 import { ancestry, pointOf, replacePlaces } from '../../../core/places.js';
 import { sites, siteFor } from '../../../atlas/catalog.js';
-import { fileToDataUrl } from '../../../utils/files.js';
+import { readImageSource } from './media.js';
 import { useProjectRevision } from '../hooks.js';
 
 const grid = { display: 'grid', gap: 7, minWidth: 0 };
@@ -80,7 +80,7 @@ export function Places({ draft, patch }) {
       if (!file) return;
       const key = form.id;
       try {
-        const image = await fileToDataUrl(file);
+        const image = await readImageSource(file);
         edit((f) =>
           f?.id !== key
             ? f

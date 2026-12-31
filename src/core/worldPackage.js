@@ -47,7 +47,10 @@ export async function packWorld(project, load=async src=>{
   const doc=JSON.parse(JSON.stringify(project,split));
   for (const [id,item] of Object.entries(library)) {
     const asset=doc.scenery.assets[id];
-    if (asset?.src===item.src) asset.src=media('image/png',await load(item.src));
+    if (asset?.src===item.src) {
+      asset.category??='场景物件';
+      asset.src=media('image/png',await load(item.src));
+    }
   }
   for (const [key,site] of Object.entries(doc.scenery.sites)) {
     const path='scenes/'+manifest.sites.length+'.json';

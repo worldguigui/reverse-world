@@ -50,7 +50,14 @@ export function normalizeScenery(raw = {}) {
   const record = value => Object.entries(value && typeof value === 'object' ? value : {});
   const assets = {...library,...Object.fromEntries(record(raw?.assets).filter(([id,a]) =>
     typeof a?.src === 'string' && (library[id]?.src===a.src || /^data:(?:image\/(?:png|jpeg|gif|webp)|audio\/(?:mpeg|mp4|wav|ogg|flac|webm));base64,/i.test(a.src))
-  ).map(([id,a])=>[id,{...library[id],name:String(a.name || id),src:a.src,...(a.category && {category:String(a.category)}),...(Array.isArray(a.tags)&&{tags:a.tags.map(String)}),...(a.src.startsWith('data:audio/') && {audio:true})}]))};
+  ).map(([id,a])=>{
+    const item={...library[id],name:String(a.name||id),src:a.src};
+    if (a.category) item.category=String(a.category);
+    else if (library[id] && a.src.startsWith('data:')) item.category='场景物件';
+    if (Array.isArray(a.tags)) item.tags=a.tags.map(String);
+    if (a.src.startsWith('data:audio/')) item.audio=true;
+    return [id,item];
+  }))};
   const ref = (id,audio=false) => typeof id === 'string' && Object.hasOwn(assets,id) && !!assets[id].audio===audio ? id : '';
   const num = (v,min,max,fallback) => Number.isFinite(v) ? Math.max(min,Math.min(max,v)) : fallback;
   const pose = v => ({

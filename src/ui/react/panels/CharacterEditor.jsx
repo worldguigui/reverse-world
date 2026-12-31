@@ -1,7 +1,7 @@
 import {LibraryButton} from './Library.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../../store/index.js';
-import { fileToDataUrl } from '../../../utils/files.js';
+import { readImageSource } from './media.js';
 import { formatTime } from '../../../core/datetime.js';
 import { useProjectRevision } from '../hooks.js';
 import {
@@ -156,7 +156,7 @@ export function CharacterEditor({ id }) {
           onClick={async () => {
             const file = await pickImage();
             if (!file || !alive.current) return;
-            const image = await fileToDataUrl(file);
+            const image = await readImageSource(file);
             if (alive.current) patch({ image });
           }}
         >

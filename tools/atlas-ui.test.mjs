@@ -627,12 +627,27 @@ test('从零制作地点插图与剪纸，阅读页同步保存，资源包在�
   await editor.waitForSelector('.scene-tracks tr:nth-child(4)');
   await editor.click('.scene-editor .apply');
 
+  await editor.click('.set-row-top .btn');
+  assert.equal(await editor.$$eval('.asset-library nav button',els=>els.length),8);
+  await editor.type('.asset-library header input[placeholder]','港湾');
+  await editor.waitForSelector('.asset-library aside img');
+  assert.equal(await editor.$eval('.asset-library aside button',el=>el.disabled),true);
+  await editor.type('.asset-library aside input:not([type])',' 松湾');
+  await editor.keyboard.press('Tab');
+  await editor.type('.asset-library aside label:nth-of-type(3) input','海岸，夜色');
+  await editor.keyboard.press('Tab');
+  await editor.select('.asset-library header select','海岸');
+  assert.equal(await editor.$$eval('.asset-library section button',els=>els.length),1);
+  await editor.click('.asset-library header button');
   await click(editor,'事件');
   await editor.waitForSelector('#event-title');
   await editor.type('#event-title','渡口来信');
   const place=await editor.$eval('[aria-label=选择地点]',el=>el.options[1].value);
   await editor.select('[aria-label=选择地点]',place);
-  await editor.select('[aria-label=从世界素材库选择配图]','0');
+  await click(editor,'浏览素材库');
+  await editor.type('.asset-library header input[placeholder]','港湾');
+  await editor.waitForSelector('.asset-library aside img');
+  await click(editor,'使用此素材');
   await click(editor,'✔ 创建');
   await editor.waitForSelector('::-p-text(✔ 保存)');
   await click(editor,'编辑二级地图场景');
@@ -689,6 +704,8 @@ test('从零制作地点插图与剪纸，阅读页同步保存，资源包在�
   const scene=saved.scenery.sites['place:'+place];
   assert.deepEqual(Object.keys(scene.shots),[saved.events[0].id]);
   assert.equal(scene.background,saved.events[0].image);
+  assert.deepEqual(saved.scenery.assets[scene.background].tags,['海岸','夜色']);
+  assert.match(saved.scenery.assets[scene.background].name,/松湾/);
   assert.match(saved.scenery.assets[scene.shots[saved.events[0].id].illustration].name,/山湖 · 蓝夜/);
   assert.match(saved.scenery.assets[scene.layers.at(-1).asset].name,/松林剪影/);
   await live.close();
@@ -705,4 +722,34 @@ test('从零制作地点插图与剪纸，阅读页同步保存，资源包在�
   await enter(dest);
   await dest.waitForSelector('[data-folio] .up-rain.storm');
   await dest.waitForSelector('.place-info img[src^="blob:"]');
+});
+
+test('素材库按 ID 替换，重复上传复用，未引用素材可删除',async t=>{
+  const context=await browser.createBrowserContext();
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  page.setDefaultTimeout(12000);
+  await page.goto(server.resolvedUrls.local[0]+'?editor');
+  await (await page.waitForSelector('::-p-text(新建空白世界)')).click();
+  await (await page.waitForSelector('.set-row-top .btn')).click();
+  const count=()=>page.$$eval('.asset-library section button',els=>els.length);
+  const before=await count();
+  const upload=async(area,path)=>{
+    const input=await page.$('.asset-library '+area+' input[type=file]');
+    await input.uploadFile(path);
+    await page.waitForFunction(()=>!document.querySelector('.asset-library header input[type=file]').disabled);
+  };
+  await upload('header','public/atlas/player.png');
+  assert.equal(await count(),before+1);
+  const read=()=>page.$eval('.asset-library aside',el=>[el.querySelector('small').textContent,el.querySelector('img').src.length]);
+  const [id,size]=await read();
+  await upload('aside','public/atlas/bureau.png');
+  const [same,changed]=await read();
+  assert.equal(id,same);
+  assert.notEqual(size,changed);
+  await upload('header','public/atlas/bureau.png');
+  assert.equal(await count(),before+1);
+  page.once('dialog',d=>d.accept());
+  await page.click('.asset-library aside button');
+  assert.equal(await count(),before);
 });
