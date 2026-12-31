@@ -43,3 +43,11 @@
  .scene-editor header button {font-size:12px;padding:5px}
  .scene-editor strong {font-size:12px}
 }
+
+.scene-gallery {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:10px 0;max-height:155px;overflow:auto}
+.scene-gallery button {padding:2px;min-width:0}
+.scene-gallery button[aria-pressed=true] {border-color:#ffce82;background:#6d563c}
+.scene-gallery img {width:100%;height:52px;object-fit:contain}
+.paper-maker {padding:9px 0}
+.paper-maker summary,.scene-editor a {color:#ffd599;cursor:pointer}
+.paper-maker canvas {width:100%;margin:8px 0;cursor:crosshair;background:repeating-conic-gradient(#333 0 25%,#555 25% 50%) 0 0/20px 20px}

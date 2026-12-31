@@ -491,13 +491,18 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
     .find(b=>b.textContent==='编辑二级地图场景').click());
   await page.waitForSelector('.scene-preview [data-folio=london]');
   const control = label => '.scene-editor [aria-label="'+label+'"]';
+  await page.click('.scene-gallery button[title="电话亭"]');
+  await page.click('.paper-maker summary');
+  await page.waitForFunction(()=>document.querySelector('.paper-maker canvas').height>200);
+  await page.click('.paper-maker button');
+  await page.waitForSelector('.scene-gallery button:nth-child(5)');
   await page.select(control('天气'),'reverse');
   await page.$eval(control('平移'), el=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,2);
     el.dispatchEvent(new Event('input',{bubbles:true}));
   });
   await (await page.$(control('上传素材'))).uploadFile('public/atlas/folio-0.png');
-  await page.waitForSelector('.scene-editor [aria-label="新图层"] option:nth-child(6)');
+  await page.waitForSelector('.scene-editor [aria-label="新图层"] option:nth-child(7)');
   await page.evaluate(()=>Array.from(document.querySelectorAll('.scene-editor button'))
     .find(b=>b.textContent.includes('添加剪纸')).click());
   await page.click('.scene-editor input[type=checkbox]');

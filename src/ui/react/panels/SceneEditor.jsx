@@ -1,3 +1,4 @@
+import { PaperMaker } from './PaperMaker.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { catalogue, sceneFields, sceneRoute, sceneWindow } from '../../../atlas/catalog.js';
@@ -54,7 +55,7 @@ function Preview({event, events, pan, pose, move, pick}) {
 }
 
 async function readAsset(file) {
-  if (!['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error('请选择 PNG、JPEG 或 WebP 图片');
+  if (!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)) throw Error('请选择 PNG、JPEG、WebP 或 SVG 图片');
   const src = await new Promise((resolve,reject)=>{
     const reader = new FileReader();
     reader.onload = ()=>resolve(reader.result);
@@ -64,6 +65,15 @@ async function readAsset(file) {
   const image = new Image();
   image.src = src;
   await image.decode();
+  // Rasterize SVG in an image context. No uploaded markup enters the document.
+  if (file.type==='image/svg+xml') {
+    const canvas=document.createElement('canvas');
+    const scale=2048/Math.max(image.width,image.height);
+    canvas.width=Math.max(1,image.width*scale);
+    canvas.height=Math.max(1,image.height*scale);
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    return {name:file.name+'.png',src:canvas.toDataURL()};
+  }
   return {name:file.name,src};
 }
 
@@ -170,16 +180,21 @@ export default function SceneEditor({project,initial,apply,close}) {
     next.splice(index+offset,0,moved);
     patch({layers:next});
   }
+  const sources=useMemo(()=>[...project.events,...project.characters,...project.places,
+    ...project.places.flatMap(p=>(p.eras??[]).map(era=>({...era,name:p.name+' '+era.year})))]
+    .filter(v=>/^data:image\/(png|jpeg|webp);base64,/i.test(v.image)),[project]);
+  function saveArt(item) {
+    const found=Object.keys(world.assets).find(k=>world.assets[k].src===item.src);
+    const key=found||uid('art');
+    if (!found) replace(w=>({...w,assets:{...w.assets,[key]:item}}));
+    setAsset(key);
+  }
   async function upload(file) {
     if (!file) return;
     setBusy(true);
     setError('');
     try {
-      const item = await readAsset(file);
-      const found = Object.keys(world.assets).find(k=>world.assets[k].src===item.src);
-      const key = found || uid('art');
-      if (!found) replace(w=>({...w,assets:{...w.assets,[key]:item}}));
-      setAsset(key);
+      saveArt(await readAsset(file));
     } catch (e) { setError(e.message || '图片读取失败'); }
     finally { setBusy(false); }
   }
@@ -249,15 +264,29 @@ export default function SceneEditor({project,initial,apply,close}) {
           <option value="">无</option><option value="storm">暴雨</option><option value="reverse">逆流暴雨</option>
         </select></label>
         <h3>世界素材库</h3>
-        <input aria-label="上传素材" type="file" disabled={busy} accept="image/png,image/jpeg,image/webp"
+        <input aria-label="上传素材" type="file" disabled={busy} accept="image/png,image/jpeg,image/webp,image/svg+xml"
           onChange={e=>{upload(e.target.files[0]); e.target.value='';}}/>
         {error && <p role="alert">{error}</p>}
+        {sources.length>0 && <label>已有配图<select value="" onChange={e=>{
+          const row=sources[+e.target.value];
+          if (row) saveArt({name:row.name||row.title,src:row.image});
+        }}><option disabled value="">从事件、人物、地点选取</option>
+          {sources.map((row,i)=><option key={i} value={i}>{row.name||row.title}</option>)}
+        </select></label>}
+        <div className="scene-gallery">{Object.entries(world.assets).map(([id,item])=>
+          <button key={id} title={item.name} aria-pressed={asset===id} onClick={()=>setAsset(id)}>
+            <img alt={item.name} src={item.src} loading="lazy"/>
+          </button>)}</div>
+        {world.assets[asset] && <>
+          <a href={world.assets[asset].src} download={world.assets[asset].name}>下载所选素材</a>
+          <PaperMaker key={asset} asset={asset} item={world.assets[asset]} save={saveArt}/>
+        </>}
         {art('地点背景',config.background,background=>patch({background}),'内置分层背景')}
         {art('地点插图',config.illustration,illustration=>patch({illustration}),'沿用原插图')}
         {art('事件插图',shot.illustration,illustration=>camera({illustration}),'沿用地点')}
         <h3>剪纸图层 · 从远到近</h3>
         {art('新图层',asset,setAsset,'选择素材')}
-        <button disabled={!asset} onClick={()=>{
+        <button disabled={!world.assets[asset]} onClick={()=>{
           const item = {...defaultLayers[0],cut:undefined,z:Math.min(2.8,(layers.at(-1)?.z??.66)+.06),asset,id:uid('layer'),name:world.assets[asset].name};
           patch({layers:[...layers,item]});
           pick(item.id);
@@ -269,6 +298,7 @@ export default function SceneEditor({project,initial,apply,close}) {
           <button onClick={()=>changeLayer({locked:!layer.locked})}>{layer.locked?'解锁':'锁定'}</button>
           <button onClick={duplicate}>复制</button>
           <fieldset disabled={layer.locked}>
+          {layer.asset && art('替换图片',layer.asset,asset=>asset && changeLayer({asset}),'选择素材')}
           <label>名称<input value={layer.name} onChange={e=>changeLayer({name:e.target.value})}/></label>
           <div>
             <button disabled={!index} onClick={()=>reorder(-1)}>后移</button>
