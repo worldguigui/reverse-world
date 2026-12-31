@@ -1,3 +1,4 @@
+import {LibraryButton} from './Library.jsx';
 import { lazy, Suspense, useState } from 'react';
 import { useStore } from '../../../store/index.js';
 
@@ -24,10 +25,10 @@ export function SceneButton({project, eventId, siteId}) {
 export function WorldImagePicker({onPick}) {
   const assets=useStore(s=>s.project?.scenery?.assets);
   const images=Object.keys(assets??{}).filter(id=>assets[id].src.startsWith('data:image/'));
-  if (!images.length) return null;
-  return <select className="inp" value="" aria-label="从世界素材库选择配图"
+  return <><LibraryButton label="浏览素材库" onPick={onPick}/>
+    {!!images.length && <select className="inp" value="" aria-label="从世界素材库选择配图"
     onChange={e=>onPick(images[e.target.value])}>
     <option disabled value="">从世界素材库选择配图</option>
     {images.map((item,index)=><option key={index} value={index}>{assets[item].name}</option>)}
-  </select>;
+  </select>}</>;
 }

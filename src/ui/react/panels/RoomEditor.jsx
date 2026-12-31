@@ -1,3 +1,4 @@
+import {LibraryButton} from './Library.jsx';
 import { useState } from 'react';
 import { uid } from '../../../core/project.js';
 
@@ -6,13 +7,13 @@ export function RoomEditor({world,change,upload}) {
   const [error,setError]=useState('');
   const patch=values=>change({...world,main:{...main,...values}});
   const src=k=>assets[main[k]]?.src;
-  const field=(key,title,audio=false)=><label>{title}
+  const field=(key,title,audio=false)=><><label>{title}
     <select aria-label={title} value={main[key]||''} onChange={e=>patch({[key]:e.target.value})}>
       <option value="">默认</option>
       {Object.entries(assets).filter(([,a])=>!!a.audio===audio).map(([id,a])=>
         <option key={id} value={id}>{a.name}</option>)}
     </select>
-  </label>;
+  </label><LibraryButton label={"从素材库选择"+title} world={world} onChange={change} audio={audio} onPick={id=>patch({[key]:id})}/></>;
   const slider=(key,label,min,max,step=.01)=><label>{label}
     <input type="range" min={min} max={max} step={step} value={main[key]}
       onChange={e=>patch({[key]:e.target.valueAsNumber})}/>{main[key]}</label>;

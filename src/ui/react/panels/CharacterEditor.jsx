@@ -1,3 +1,4 @@
+import {LibraryButton} from './Library.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../../store/index.js';
 import { fileToDataUrl } from '../../../utils/files.js';
@@ -143,6 +144,7 @@ export function CharacterEditor({ id }) {
       <div className="insp-title">人物</div>
 
       <div className="field-label">配图（长宽比建议1:1）</div>
+      <LibraryButton label="从素材库选择人物" onPick={image=>patch({image})}/>
       {draft.image ? (
         <div style={{ display: 'grid', gap: '6px' }}>
           <ItemImage src={draft.image} />

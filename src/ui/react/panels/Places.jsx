@@ -246,13 +246,15 @@ export function Places({ draft, patch }) {
             <input className="inp" type="number" value={year} onChange={(e) => setYear(e.target.value)} />
           </label>
           {year && Number.isInteger(+year) && (
+            <>
+            <WorldImagePicker onPick={image=>change({eras:[...(form.eras??[]).filter(a=>a.year!==+year),{year:+year,image}]})}/>
             <input
               key={year}
               type="file"
               accept="image/*"
               style={{ width: '100%' }}
               onChange={upload({ year: +year })}
-            />
+            /></>
           )}
           {form.eras?.map((a) => (
             <button

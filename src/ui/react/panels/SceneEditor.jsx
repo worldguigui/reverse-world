@@ -1,3 +1,4 @@
+import {LibraryButton} from './Library.jsx';
 import { IllustrationMaker } from './IllustrationMaker.jsx';
 import { RoomEditor } from './RoomEditor.jsx';
 import { PaperMaker } from './PaperMaker.jsx';
@@ -179,7 +180,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
   }
   const sources=useMemo(()=>[...project.events,...project.characters,...project.places,
     ...project.places.flatMap(p=>(p.eras??[]).map(era=>({...era,name:p.name+' '+era.year})))]
-    .filter(v=>/^data:image\/(png|jpeg|webp);base64,/i.test(v.image)),[project]);
+    .filter(v=>world.assets[v.image]),[project,world.assets]);
   const [feedback,notify]=useState('');
   function newLayer(asset,name,x=0) {
     const item={...defaultLayers[0],cut:undefined,z:Math.min(2.8,(layers.at(-1)?.z??.66)+.06),
@@ -188,6 +189,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
     return {layers:[...layers,item]};
   }
   function saveArt(item,target='asset') {
+    item={category:target==='layer'?'场景物件':'场景插画',...item};
     const found=Object.keys(world.assets).find(k=>world.assets[k].src===item.src);
     const key=found||uid('art');
     const name=found?world.assets[key].name:item.name;
@@ -211,15 +213,17 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
     setBusy(true);
     setError('');
     try {
-      saveArt(await readAsset(file));
+      const item=await readAsset(file);
+      if (item.audio) throw Error('请选择图片');
+      saveArt(item);
     } catch (e) { setError(e.message || '图片读取失败'); }
     finally { setBusy(false); }
   }
   function art(label,value,set,empty,audio=false) {
-    return <label>{label}<select aria-label={label} value={value || ''} onChange={e=>set(e.target.value)}>
+    return <><label>{label}<select aria-label={label} value={value || ''} onChange={e=>set(e.target.value)}>
       <option value="">{empty}</option>
       {Object.entries(world.assets).filter(([,a])=>!!a.audio===audio).map(([key,a])=><option key={key} value={key}>{a.name}</option>)}
-    </select></label>;
+    </select></label><LibraryButton label={"从素材库选择"+label} world={world} onChange={setWorld} audio={audio} onPick={set}/></>;
   }
   return createPortal(<dialog className="scene-editor" ref={dialog} onCancel={close}
     onPointerDownCapture={()=>{history.current.active=true;history.current.grouped=false;}}
@@ -296,7 +300,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
         {error && <p role="alert">{error}</p>}
         {sources.length>0 && <label>已有配图<select value="" onChange={e=>{
           const row=sources[+e.target.value];
-          if (row) saveArt({name:row.name||row.title,src:row.image});
+          if (row) setAsset(row.image);
         }}><option disabled value="">从事件、人物、地点选取</option>
           {sources.map((row,i)=><option key={i} value={i}>{row.name||row.title}</option>)}
         </select></label>}
