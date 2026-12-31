@@ -539,8 +539,19 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   });
   await page.goto(url+'?event=ev_jurk20bt');
   await skipOpening(page);
-  await page.waitForSelector('.custom-actor img[src*="phone.png"]');
-  assert.match(await page.$eval('.walnut',el=>el.style.backgroundImage),/river.png/);
+  await page.waitForSelector('.custom-actor img');
+  const matches=await page.evaluate(async()=>{
+    const actor=document.querySelector('.custom-actor img');
+    await actor.decode();
+    const table=document.querySelector('.walnut').style.backgroundImage.slice(5,-2);
+    async function matchesPrint(url,name) {
+      const bytes=async path=>new Uint8Array(await (await fetch(path)).arrayBuffer());
+      const actual=await bytes(url), expected=await bytes('./atlas/prints/'+name+'.png');
+      return actual.length===expected.length && expected.every((v,i)=>v===actual[i]);
+    }
+    return Promise.all([matchesPrint(actor.src,'phone'),matchesPrint(table,'river')]);
+  });
+  assert.deepEqual(matches,[true,true]);
   await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
   await page.click('.pin[aria-pressed=true] span');
   await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
@@ -549,10 +560,10 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
 
 test('静态图志仅在进入伦敦后读取该地点配置和图片，不提前加载芝加哥',async t=>{
   const {packWorld}=await import('../src/core/worldPackage.js');
-  const {normalizeProject}=await import('../src/core/project.js');
+  const {readDefaultWorld}=await import('../src/core/defaultWorld.js');
   const {readFileSync}=await import('node:fs');
   const {unzipSync,strFromU8}=await import('fflate');
-  const world=normalizeProject(JSON.parse(readFileSync('public/data/sample-world.json')));
+  const world=await readDefaultWorld(JSON.parse(readFileSync('public/data/sample-world.json')),async path=>readFileSync('public/'+path));
   world.scenery.sites.chicago={layers:[],shots:{}};
   world.scenery.sites.london.shots.ev_jurk20bt.weather='reverse';
   const files=unzipSync(await packWorld(world,path=>readFileSync('public/'+path)));
@@ -752,4 +763,59 @@ test('素材库按 ID 替换，重复上传复用，未引用素材可删除',as
   page.once('dialog',d=>d.accept());
   await page.click('.asset-library aside button');
   assert.equal(await count(),before);
+});
+
+test('网页替换人物配图后导出网站默认包，新访客从该包读取头像',async t=>{
+  const {mkdtempSync,readdirSync,readFileSync,unlinkSync,rmdirSync}=await import('node:fs');
+  const {join}=await import('node:path');
+  const {tmpdir}=await import('node:os');
+  const {unzipSync,strFromU8}=await import('fflate');
+  const dir=mkdtempSync(join(tmpdir(),'atlas-default-'));
+  const ctx=await browser.createBrowserContext();
+  const fresh=await browser.createBrowserContext();
+  const url=server.resolvedUrls.local[0];
+  t.after(async()=>{
+    await ctx.close();
+    await fresh.close();
+    for (const name of readdirSync(dir)) unlinkSync(join(dir,name));
+    rmdirSync(dir);
+  });
+  const editor=await ctx.newPage();
+  await editor.setViewport({width:1440,height:900});
+  const session=await editor.createCDPSession();
+  await session.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});
+  await editor.goto(url+'?editor&from=atlas');
+  await editor.waitForSelector('.set-row-top .btn');
+  await editor.click('.set-row-top .btn');
+  await editor.type('.asset-library header input[placeholder]','星锑');
+  await editor.click('.asset-library nav button:nth-child(5)');
+  const id=await editor.$eval('.asset-library aside small',el=>el.textContent);
+  editor.once('dialog',d=>d.accept());
+  await (await editor.$('.asset-library aside input[type=file]')).uploadFile('public/atlas/player.png');
+  await editor.waitForFunction(()=>document.querySelector('.asset-library aside img')?.src.startsWith('data:image/png;'));
+  await editor.click('.asset-library header button');
+  await editor.click('[title=项目菜单]');
+  await (await editor.waitForSelector('::-p-text(导出网站默认资源包)')).click();
+  for (let i=0;i<100&&!readdirSync(dir).includes('website-default.zip');i++)
+    await new Promise(r=>setTimeout(r,100));
+  const files=unzipSync(readFileSync(join(dir,'website-default.zip')));
+  const doc=JSON.parse(strFromU8(files['data/sample-world.json']));
+  assert.equal(doc.characters.find(c=>c.name==='星锑').image,id);
+  const path=doc.scenery.assets[id].src.slice(2);
+  assert.ok(readFileSync('public/atlas/player.png').equals(files[path]));
+  const page=await fresh.newPage();
+  await page.setViewport({width:1280,height:800});
+  await page.setRequestInterception(true);
+  page.on('request',req=>{
+    const file=files[new URL(req.url()).pathname.slice(1)];
+    if (!file) return req.continue();
+    return req.respond({body:file,contentType:req.url().endsWith('.json')?'application/json':
+      'image/'+req.url().split('.').pop()});
+  });
+  await page.goto(url);
+  await page.waitForSelector('.record .au-image');
+  await skipOpening(page);
+  await page.click('nav li:nth-child(3) button');
+  await page.waitForFunction(src=>Array.from(document.querySelectorAll('.entries img'))
+    .some(img=>img.src.endsWith(src)&&img.naturalWidth>0),{},path);
 });

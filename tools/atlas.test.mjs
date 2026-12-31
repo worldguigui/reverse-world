@@ -11,7 +11,8 @@ import { decodeRelief, onSphere } from '../src/atlas/globe.js';
 import { plateIndex } from '../src/atlas/city.js';
 import { ruler, timestamp, timelineRange, timelineWindow, calendarLabels } from '../src/atlas/ruler.js';
 
-const data = normalizeProject(JSON.parse(readFileSync('public/data/sample-world.json')));
+import {readDefaultWorld} from '../src/core/defaultWorld.js';
+const data = await readDefaultWorld(JSON.parse(readFileSync('public/data/sample-world.json')),async path=>readFileSync('public/'+path));
 const events = catalogue(data);
 const prologue = { field: 'groups', id: data.groups[0].id };
 
@@ -294,4 +295,31 @@ test('引用位置包含年代、主场景、图层与每个事件镜头',async(
   assert.equal(references(p,world,'a').length,9);
   assert.deepEqual(references(p,world,'b'),['主场景 · 音乐','松湾 · 下雨 · 音效']);
   assert.deepEqual(references(p,world,'c'),[]);
+});
+
+test('网站默认包分离媒体、忽略地形，两端按同一 ID 读取新人物配图',async()=>{
+  const {packDefaultWorld}=await import('../src/core/worldPackage.js');
+  const p=structuredClone(data);
+  const id=p.characters.find(c=>c.image).image;
+  const portrait=p.scenery.assets[id];
+  portrait.src='data:image/png;base64,AQID';
+  portrait.tags=['新版'];
+  p.rasterMaps=[{id:'map',dataUrl:'data:image/png;base64,AAAB'}];
+  p.baseRasterId='map';
+  p.scenery.assets.music={audio:true,name:'唱片',src:'data:audio/mpeg;base64,BAUG'};
+  p.scenery.main.music='music';
+  const files=unzipSync(await packDefaultWorld(p));
+  const json=strFromU8(files['data/sample-world.json']);
+  assert.ok(!json.includes(';base64,'));
+  const reader=await readDefaultWorld(JSON.parse(json));
+  assert.equal(reader.baseRasterId,null);
+  assert.deepEqual(reader.rasterMaps,[]);
+  assert.equal(p.baseRasterId,'map');
+  assert.ok(reader.scenery.assets[id].src.startsWith('./world-assets/characters/'));
+  assert.ok(reader.scenery.assets.music.src.startsWith('./world-assets/audio/'));
+  const editor=await readDefaultWorld(JSON.parse(json),async path=>files[path.slice(2)]);
+  assert.deepEqual(editor.scenery.assets[id],portrait);
+  assert.equal(editor.scenery.assets.music.src,p.scenery.assets.music.src);
+  assert.deepEqual(editor.characters,p.characters);
+  assert.equal(Object.keys(files).length,Object.keys(editor.scenery.assets).length+1);
 });
