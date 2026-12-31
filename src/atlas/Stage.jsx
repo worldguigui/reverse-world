@@ -127,6 +127,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
   }
   let cameraPose={yaw:0,pitch:0,light:1}, fromPose, instant;
   let config, takeSettings = {}, layoutKey, startTime, startPan, startZoom, milliseconds;
+  let layoutSources = [];
   let framing = 0, aim = 0, frameZoom = 1, lens = 1;
   let clips = [], selected, generation = 0;
   async function refreshScenes() {
@@ -437,13 +438,13 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       startTime = performance.now();
       instant = motion.matches || next !== region || selected === event.id;
       milliseconds = instant ? 0 : takeSettings.duration ?? 760;
-      // A fresh IndexedDB snapshot may replace the image behind the same asset ID.
-      const sourceKey = id => {
-        const src = event.assets?.[id]?.src;
-        return src?.startsWith('blob:') ? src : id;
-      };
+      // Compare the actual sources without serializing large data URLs on every drag.
+      const sources = [config?.background, ...(config?.layers ?? []).map(l=>l.asset)]
+        .map(id=>event.assets?.[id]?.src);
+      const replaced = sources.some((src,i)=>src!==layoutSources[i]);
+      layoutSources = sources;
       const key = JSON.stringify([event.site?.name,event.site?.en,event.site?.plate,
-        sourceKey(config?.background),config?.layers.map(l=>[l.id,l.cut,sourceKey(l.asset)])]);
+        config?.background,config?.layers.map(l=>[l.id,l.cut,l.asset])]);
       if (next !== region || motion.matches) framing = aim;
       const changed = lastLabels !== takeSettings.labels || selected !== event.id || clips.length !== neighbourhood.length ||
         clips.some((item,i) => {
@@ -457,7 +458,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       pins = marks;
       const moved = focus?.id !== location?.id;
       focus = location;
-      if (next !== region || (next && key !== layoutKey)) {
+      if (next !== region || (next && (replaced || key !== layoutKey))) {
         layoutKey = key;
         host.classList.remove("river-scene");
         destination = flip = 0;
@@ -612,7 +613,9 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
   const step = route.indexOf(event);
   const take = city ? shotFor(event) : null;
   useSceneSound(assets[take?.sound]?.src,event.id,main.volume);
-  const shot = scenePan(route,event);
+  // Filters narrow navigation and clippings, never the authored motion track.
+  const motionRoute = city ? sceneRoute(all,event,groupId) : [];
+  const shot = scenePan(motionRoute,event);
   const neighbours = city ? sceneWindow(events, event, groupId) : [];
   useEffect(() => {
     const marks = city ? []
@@ -620,8 +623,8 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
           const p = places.get(el.dataset.site).site;
           return { el, point: onSphere(p.lat, p.lng, 1.014), active: p.id === event.site?.id };
         }).sort((a, b) => Number(b.active) - Number(a.active));
-    api.current?.update(city, event, marks, neighbours, shot, route);
-  }, [city, event, places, useMap, raster, events, groupId]);
+    api.current?.update(city, event, marks, neighbours, shot, motionRoute);
+  }, [city, event, places, useMap, raster, events, all, groupId]);
   async function closeFolio() {
     if (folding.current) return;
     folding.current = true;

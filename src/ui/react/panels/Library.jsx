@@ -63,7 +63,7 @@ function Library({project,world,change,close,onPick,audio}) {
       if (replace) {
         if (!!item.audio!==!!a.audio) throw Error('请保持原文件类型');
         if (found) throw Error('文件已存在，请直接引用已有素材');
-        if (!uses.length||window.confirm('替换后将更新 '+uses.length+' 处引用，继续？')) patch({src:a.src});
+        if (!uses.length||window.confirm('替换后将更新 '+uses.length+' 处引用，继续？')) patch({src:a.src,atlasCell:false});
         return;
       }
       const key=found||uid('art');

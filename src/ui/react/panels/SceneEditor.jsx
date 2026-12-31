@@ -4,11 +4,36 @@ import { RoomEditor } from './RoomEditor.jsx';
 import { PaperMaker } from './PaperMaker.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { sceneChoices, sceneFields, sceneRoute, sceneWindow } from '../../../atlas/catalog.js';
+import { sceneChoices, sceneFields, sceneRoute, sceneWindow, sites as atlasSites } from '../../../atlas/catalog.js';
+import { plates, loadPlate, plateIndex } from '../../../atlas/city.js';
 import { SceneRain, scenePan, stage, useSceneSound } from '../../../atlas/Stage.jsx';
 import { defaultLayers, poseFor, shotFor, resolvedShot } from '../../../core/scenery.js';
 import { uid } from '../../../core/project.js';
 import './sceneEditor.css';
+
+function BuiltinArt({site,save}) {
+  const [id,select]=useState(plates[plateIndex(site.plate??site.id)]);
+  const [image,setImage]=useState(null);
+  const title=key=>atlasSites.find(s=>s.id===key)?.name??'通用档案';
+  useEffect(()=>{
+    let active=true;
+    loadPlate(id).then(canvas=>{
+      if(active) setImage(canvas.toDataURL());
+    }).catch(()=>{if(active) setImage('');});
+    return ()=>{active=false;};
+  },[id]);
+  const item={name:title(id)+' · 内置插画',src:image,atlasCell:true};
+  return <>
+    <label>内置插画<select aria-label="内置插画" value={id}
+      onChange={e=>{setImage(null);select(e.target.value);}}>
+      {plates.map(key=><option key={key} value={key}>{title(key)}</option>)}
+    </select></label>
+    {image ? <img src={image} style={{width:'100%'}} alt={item.name}/> :
+      <small>{image===null?'正在加载…':'无法读取内置插画'}</small>}
+    <button disabled={!image} onClick={()=>save(item)}>存入素材库</button>
+    <button disabled={!image} onClick={()=>save(item,'background')}>存入并设为背景</button>
+  </>;
+}
 
 function Slider({label, value, min, max, step=.01, set}) {
   return <label className="scene-slider">{label}
@@ -97,6 +122,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
   const [drag,setDrag] = useState(true);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
+  const [showArt,setShowArt]=useState(false);
   const sites = new Map(all.map(e=>[e.site.id,e.site.name]));
   const siteId = selected?.site.id;
   const local = useMemo(()=>all.filter(e=>e.site.id===siteId).map(e=>({
@@ -313,6 +339,10 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
           <PaperMaker key={asset} asset={asset} item={world.assets[asset]} save={saveArt}/>
         </>}
         {art('地点背景',config.background,background=>patch({background}),'内置分层背景')}
+        <details onToggle={e=>setShowArt(e.currentTarget.open)}>
+          <summary>浏览内置城市插画</summary>
+          {showArt && <BuiltinArt key={siteId} site={event.site} save={saveArt}/>}
+        </details>
         {art('地点插图',config.illustration,illustration=>patch({illustration}),'沿用原插图')}
         {take.labels && <small>当前剪报只显示标题。将剪报改为「显示插图」可查看地点插图。</small>}
         {!event.layoutOnly && art('事件插图',shot.illustration,illustration=>camera({illustration,labels:false}),'沿用地点')}

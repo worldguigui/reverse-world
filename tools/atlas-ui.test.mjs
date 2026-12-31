@@ -520,6 +520,15 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   await page.mouse.down();
   await page.mouse.move(480,350,{steps:3});
   await page.mouse.up();
+  await page.click('::-p-text(浏览内置城市插画)');
+  await page.waitForSelector(control('内置插画'));
+  assert.equal(await page.$eval(control('内置插画'),el=>el.value),'london');
+  await page.select(control('内置插画'),'vienna');
+  await page.waitForSelector('img[alt="维也纳 · 内置插画"]');
+  await clickButton('存入并设为背景');
+  await page.waitForSelector('.scene-preview [data-folio=london]');
+  const tone=await page.$eval('.scene-preview .viewport canvas',el=>getComputedStyle(el).filter);
+  assert.match(tone,/sepia/);
   await page.click('.scene-editor header button:first-of-type');
   await page.select(control('静态人物'),'print_phone');
   await page.select(control('桌面'),'print_river');
@@ -534,7 +543,8 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
     const project=await new Promise(resolve=>{req.onsuccess=()=>resolve(req.result);});
     const config=project?.scenery?.sites.london;
     const shot=config?.shots.ev_jurk20bt;
-    return shot?.pan===2 && shot.frames.original_boat.z===1.38 &&
+    return shot?.pan===2 && project.scenery.assets[config.background]?.atlasCell &&
+      shot.frames.original_boat.z===1.38 &&
       shot.frames[config.layers.at(-1).id].x>0;
   });
   await page.goto(url+'?event=ev_jurk20bt');
@@ -555,6 +565,7 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
   await page.click('.pin[aria-pressed=true] span');
   await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
+  assert.ok((await page.$eval('[data-folio=london] canvas',el=>getComputedStyle(el).filter)).includes(tone));
   await page.waitForFunction(()=>Number(document.querySelector('[data-folio]').dataset.yaw)>.14);
 });
 

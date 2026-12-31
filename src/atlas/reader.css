@@ -718,7 +718,7 @@
     left: auto;
   }
 }
-#atlas .stage[aria-label='区域模型'] .viewport canvas {filter: drop-shadow(0 15px 13px #10090099);}
+#atlas .stage[aria-label='区域模型'] .viewport canvas {filter: var(--scene-tone,) drop-shadow(0 15px 13px #10090099);}
 
 #atlas .stage[aria-label='区域模型'] .room .viewport {
   bottom: 8%;

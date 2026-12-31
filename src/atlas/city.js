@@ -3,7 +3,7 @@ import { library } from '../core/prints.js';
 import * as T from 'three';
 
 // Atlas cells are arranged in two columns, three rows per sheet.
-const plates = ['london', 'chicago', 'vienna', 'paris', 'island', 'don',
+export const plates = ['london', 'chicago', 'vienna', 'paris', 'island', 'don',
   'wales', 'mons', 'paulo', 'ushuaia', 'south', 'archive'];
 
 export function plateIndex(site) {
@@ -314,8 +314,10 @@ export async function loadScenery(site, config, assets) {
     .map(async id=>[id,await bitmap(id)])));
   let plate = await bitmap(config?.background);
   if (plate) {
-    const ctx = surface(1200, 720);
-    ctx.drawImage(plate,0,0,1200,720);
+    // Keep the original pixel coordinates of extracted atlas cells for the tear seams.
+    const native = assets[config.background].atlasCell && Math.max(plate.width,plate.height)<=1200;
+    const ctx = native ? surface(plate.width,plate.height) : surface(1200,720);
+    ctx.drawImage(plate,0,0,ctx.canvas.width,ctx.canvas.height);
     plate = ctx.canvas;
   } else plate = await loadPlate(site.plate ?? site.id);
   return {plate, layers, images};

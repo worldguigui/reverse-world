@@ -52,6 +52,7 @@ export function normalizeScenery(raw = {}) {
     typeof a?.src === 'string' && (library[id]?.src===a.src || /^data:(?:image\/(?:png|jpeg|gif|webp)|audio\/(?:mpeg|mp4|wav|ogg|flac|webm));base64,/i.test(a.src))
   ).map(([id,a])=>{
     const item={...library[id],name:String(a.name||id),src:a.src};
+    if (a.atlasCell===true) item.atlasCell=true;
     if (a.category) item.category=String(a.category);
     else if (library[id] && a.src.startsWith('data:')) item.category='场景物件';
     if (Array.isArray(a.tags)) item.tags=a.tags.map(String);
