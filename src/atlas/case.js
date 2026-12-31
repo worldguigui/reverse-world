@@ -1,136 +1,182 @@
-import './case.css';
+import "./case.css";
+import { opening, caseGate } from "./Opening.js";
 
 let overlay;
-const pictures = ['vertin-case', 'vertin/portrait', 'player', 'bureau'].map((name) => {
-  const image = new Image();
-  image.src = './atlas/' + name + '.png';
-  return image.decode().catch(() => {});
-});
-const ready = Promise.allSettled(pictures);
 export function loadingCase() {
   if (overlay) return overlay;
-  const el = document.createElement('div');
-  el.className = 'atlas-case';
-  el.setAttribute('role', 'progressbar');
-  el.setAttribute('aria-label', '装载图志');
-  const pair = (part) =>
-    ['left', 'right'].map((side) => '<div class="case-' + part + ' ' + side + '"><b></b></div>').join('');
-  el.innerHTML =
-    '<div class="case-interior"></div><div class="case-rim">' +
-    pair('hinge') +
-    '</div>' +
-    '<div class="case-front">' +
-    pair('catch') +
-    '<svg viewBox="0 0 420 112" aria-hidden="true">' +
-    '<defs><linearGradient id="sole" x2="0" y2="1"><stop stop-color="#1d0e0c"/><stop offset=".5" stop-color="#673e30"/><stop offset=".85" stop-color="#49251c"/><stop offset="1" stop-color="#251519"/></linearGradient>' +
-    '<linearGradient id="link"><stop stop-color="#714327"/><stop offset=".27" stop-color="#f2d3a0"/><stop offset=".6" stop-color="#956339"/><stop offset=".9" stop-color="#e4ba7f"/><stop offset="1" stop-color="#55371f"/></linearGradient>' +
-    '<g id="anchor"><rect x="12" y="5" width="70" height="27" rx="6" fill="url(#link)"/><rect x="15" y="8" width="64" height="21" rx="4" fill="#56372b"/><circle cx="23" cy="17" r="3" fill="#d7ae75"/><circle cx="71" cy="17" r="3" fill="#d7ae75"/><rect x="33" y="17" width="28" height="32" rx="8" fill="none" stroke="url(#link)" stroke-width="7"/></g>' +
-    '<path id="grip" d="M47 42 C49 92 111 86 210 86 S371 92 373 42" fill="none"/></defs>' +
-    '<use href="#anchor"/><use href="#anchor" transform="translate(326 0)"/>' +
-    '<use href="#grip" stroke="#1e1010" stroke-width="41"/><use href="#grip" stroke="url(#sole)" stroke-width="36"/>' +
-    '<path d="M36 43 C39 103 103 98 210 98 S381 103 384 43 M58 43 C62 80 114 74 210 74 S358 80 362 43" fill="none" stroke="#c29765" stroke-width="1.6" stroke-dasharray="5 4"/></svg></div>' +
-    '<div class="case-lid"><div class="case-face"><img alt="" src="./atlas/vertin-case.png"/></div><div class="case-upper-edge">' +
-    pair('latch') +
-    '</div><div class="case-lining"></div></div>' +
-    '<div class="case-progress"><span></span><em></em></div>';
+  const el = document.createElement("div");
+  el.className = "atlas-case";
+  el.innerHTML = `<div class="case-progress" role="progressbar" aria-label="装载图志">
+    <span>0%</span><em></em></div><button class="case-skip" hidden>跳过开场　›</button>`;
+  // Bridge the reload with the final frame, then discard it immediately.
+  try {
+    const frame = sessionStorage.getItem("atlas:closed-frame");
+    sessionStorage.removeItem("atlas:closed-frame");
+    if (frame?.startsWith("data:image/jpeg;base64,")) {
+      el.style.backgroundImage = "url(" + frame + ")";
+      el.style.backgroundSize = "100% 100%";
+    }
+  } catch {
+    /* Storage can be disabled. */
+  }
   document.body.append(el);
-  // Rectify the photographed lid corners (104,85), (728,94), (726,553), (81,551).
-  // The original file stays intact. Only the projected face is visible.
-  const face = el.querySelector('.case-face');
-  const observer = new ResizeObserver(
-    ([
-      {
-        contentRect: { width: w, height: h },
-      },
-    ]) => {
-      if (!w || !h) return;
-      const matrix = [
-        1.3831168,
-        (-0.0280352 * h) / w,
-        0,
-        -0.0222006 / w,
-        (0.0497541 * w) / h,
-        1.4166842,
-        0,
-        0.0452912 / h,
-        0,
-        0,
-        1,
-        0,
-        -0.1712205 * w,
-        -0.1857035 * h,
-        0,
-        1,
-      ];
-      face.firstElementChild.style.transform = 'matrix3d(' + matrix.join(',') + ')';
-    },
-  );
-  observer.observe(face);
-  // The hinge sits on the rear seam. Project the lid and its perpendicular
-  // front wall from a 40° starting angle, with 13% of the frame per half.
-  const startAngle = 40;
-  const radians = (startAngle * Math.PI) / 180;
-  el.style.setProperty('--lid-depth', 70 / Math.cos(radians) + '%');
-  el.style.setProperty('--thickness', 13 / Math.sin(radians) + 'dvh');
-  function pose(progress) {
-    const phase = (from, to) => {
-      const x = Math.max(0, Math.min(1, (progress - from) / (to - from)));
-      return x * x * (3 - 2 * x);
-    };
-    el.style.setProperty('--unlock', phase(5, 16));
-    const open = phase(16, 80);
-    const enter = phase(79, 100);
-    el.style.setProperty('--turn', startAngle + 70 * open + 'deg');
-    el.style.setProperty('--hinge', 15 + 4 * phase(54, 82) - 32 * enter + '%');
-    el.style.setProperty('--front', 85 + 2 * open + 20 * enter + '%');
-    el.style.setProperty('--edge', 1.4 - 7 * enter + '%');
-    el.style.setProperty('--veil', 1 - phase(33, 100));
-    el.style.setProperty('--fog', 10 * (1 - phase(40, 100)) + 'px');
-  }
-  let frame,
-    current = 0,
-    goal = 0,
-    last = performance.now(),
-    generation = 0,
-    finalLabel = '';
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  function draw(now) {
-    frame = 0;
-    current = reduce.matches ? goal : Math.min(goal, current + Math.min(64, now - last) * 0.048);
-    last = now;
-    el.querySelector('span').textContent = Math.floor(current) + '%';
-    pose(current);
-    el.setAttribute('aria-valuenow', String(Math.floor(current)));
-    if (current < goal) frame = requestAnimationFrame(draw);
-    if (current === 100) {
-      el.querySelector('em').textContent = finalLabel;
-      el.classList.add('complete');
+  const progress = el.querySelector(".case-progress");
+  const label = el.querySelector("em");
+  const skip = el.querySelector("button");
+  const atlas = document.querySelector("#atlas");
+  if (atlas) atlas.inert = true;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let stage,
+    frame,
+    start,
+    done = false,
+    loaded = false,
+    ready = false;
+  if (!reduced.matches) {
+    try {
+      stage = opening(el);
+      stage.ready.then(() => {
+        ready = true;
+      });
+    } catch (error) {
+      console.warn("开场渲染不可用", error);
     }
   }
-  function aim(n) {
-    goal = n;
-    if (!frame) {
-      last = performance.now();
-      frame = requestAnimationFrame(draw);
+  function finish() {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(frame);
+    document.removeEventListener("keydown", escape);
+    stage?.dispose();
+    stage = null;
+    if (atlas) {
+      atlas.inert = false;
+      atlas.style.removeProperty("--intro-ui");
     }
+    el.classList.add("complete");
+    el.dataset.phase = "complete";
+    skip.hidden = true;
   }
-  overlay = (n, label) => {
-    const seq = ++generation;
-    if (n < 100 && n < goal) {
-      current = 0;
-      el.setAttribute('aria-valuenow', '0');
-      el.querySelector('span').textContent = '0%';
-      pose(0);
-      el.classList.remove('complete');
+  function escape(e) {
+    if (e.key === "Escape" && loaded) finish();
+  }
+  skip.onclick = finish;
+  document.addEventListener("keydown", escape);
+  function ease(t) {
+    const v = Math.max(0, Math.min(1, t));
+    return v * v * (3 - 2 * v);
+  }
+  function animate(now) {
+    if (!el.isConnected || (loaded && (!stage || reduced.matches)))
+      return finish();
+    if (loaded && ready && start === undefined) {
+      start = now;
     }
-    if (n < 100) {
-      el.querySelector('em').textContent = label;
-      return aim(n);
+    const t = start === undefined ? 0 : (now - start) / 1000;
+    if (t >= 6.4) return finish();
+    el.dataset.phase =
+      t < 0.45
+        ? "closed"
+        : t < 1.85
+          ? "opening"
+          : t < 2.8
+            ? "study"
+            : t < 5.35
+              ? "dolly"
+              : "enter";
+    progress.style.opacity = 1 - ease(t / 0.55);
+    const ui = ease((t - 5.6) / 0.8);
+    atlas?.style.setProperty("--intro-ui", ui);
+    el.style.setProperty("--shade", 1 - ui);
+    if (ready && el.style.backgroundImage) {
+      el.style.backgroundImage = "";
+      el.style.backgroundSize = "";
     }
-    finalLabel = label;
-    ready.then(() => {
-      if (generation === seq) aim(100);
-    });
+    if (ready)
+      stage.draw(
+        ease((t - 0.45) / 1.4),
+        ease((t - 2.8) / 2.8),
+        ease((t - 0.12) / 0.31),
+        true,
+      );
+    frame = requestAnimationFrame(animate);
+  }
+  frame = requestAnimationFrame(animate);
+  overlay = (n, message) => {
+    label.textContent = message;
+    if (loaded) return;
+    el.setAttribute("aria-valuenow", n);
+    progress.setAttribute("aria-valuenow", n);
+    progress.querySelector("span").textContent = n + "%";
+    if (n >= 100) {
+      loaded = true;
+
+      skip.hidden = false;
+    }
   };
   return overlay;
+}
+
+// Match the crop used for the miniature, then reload the same history entry.
+export async function reopenCase(event) {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  let stage;
+  try {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const curtain = document.createElement("div");
+    curtain.className = "atlas-case case-return";
+    stage = opening(curtain);
+    await Promise.race([
+      stage.ready,
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
+    const rect = button.getBoundingClientRect();
+    const w = innerWidth,
+      h = innerHeight;
+    const { width, height } = caseGate(w, h);
+    const gate =
+      "inset(" +
+      Math.max(0, (h - height) / 2) +
+      "px " +
+      Math.max(0, (w - width) / 2) +
+      "px round 6%)";
+    const dx = rect.left + rect.width / 2 - w / 2,
+      dy = rect.top + rect.height / 2 - h / 2;
+    document.body.append(curtain);
+    stage.draw(0, 0, 0);
+    try {
+      sessionStorage.setItem(
+        "atlas:closed-frame",
+        curtain.querySelector("canvas").toDataURL("image/jpeg", 0.87),
+      );
+    } catch {
+      /* Reload still works without frame caching. */
+    }
+    await curtain.animate(
+      [
+        {
+          transform:
+            "translate(" +
+            dx +
+            "px," +
+            dy +
+            "px) scale(" +
+            rect.width / width +
+            ")",
+          clipPath: gate,
+        },
+        {
+          transform: "translate(0,0) scale(1)",
+          clipPath: "inset(0% 0% round 0%)",
+        },
+      ],
+      { duration: 1150, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" },
+    ).finished;
+  } catch (error) {
+    console.warn("无法播放回到箱子的镜头", error);
+  } finally {
+    location.reload();
+  }
 }

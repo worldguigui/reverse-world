@@ -32,6 +32,7 @@ async function reader(t, width, height, blockModel = false) {
   }
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector('.record .au-image');
+  await skipOpening(page);
   return page;
 }
 
@@ -289,37 +290,36 @@ test('唱针随音频落下和归位，界面不显示播放文字', async (t) =
       getComputedStyle(document.querySelector('.tonearm')).transform.startsWith('matrix(0.68'),
   );
 });
-test('竖屏开箱时等厚箱沿从接缝分离，提手留在下半箱', async (t) => {
+async function skipOpening(page) {
+  await page.waitForSelector('.atlas-case[aria-valuenow="100"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.atlas-case.complete');
+}
+
+test('竖屏开箱完成后，桌面小箱刷新同一页且不增加历史记录', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.setViewport({ width: 390, height: 844 });
-  await page.evaluateOnNewDocument(() => {
-    window.seam = {};
-    const observer = new MutationObserver(() => {
-      const el = document.querySelector('.atlas-case');
-      if (!el) return;
-      const n = Number(el.getAttribute('aria-valuenow'));
-      const phase = n <= 15 ? 'closed' : n >= 34 && n <= 50 ? 'open' : null;
-      if (!phase || window.seam[phase]) return;
-      const rect = (selector) => el.querySelector(selector).getBoundingClientRect();
-      const upper = rect('.case-upper-edge');
-      const lower = rect('.case-front');
-      window.seam[phase] = {
-        join: upper.top - rect('.case-face').bottom,
-        gap: lower.top - upper.bottom,
-        difference: upper.height - lower.height,
-        handle: rect('.case-front svg').top - lower.top,
-      };
-      if (phase === 'open') observer.disconnect();
-    });
-    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['aria-valuenow'] });
-  });
   await page.goto(server.resolvedUrls.local[0]);
-  await page.waitForFunction(() => !!window.seam.open, { timeout: 12000 });
-  const { closed, open } = await page.evaluate(() => window.seam);
-  assert.ok(Math.abs(closed.gap) < 1 && Math.abs(closed.difference) < 1);
-  assert.ok(Math.abs(open.join) < 1 && open.gap > 50);
-  assert.ok(closed.handle >= 0 && Math.abs(open.handle - closed.handle) < 1);
+  await page.waitForSelector('body:has(.atlas-case[data-phase=study][aria-valuenow="100"]) .case-world');
+  const layers = await page.evaluateHandle(() =>
+    ['.rain-window', '.desk-case', '.viewport canvas', '.timekeeper', '.walnut', '.gramophone']
+      .map(selector => document.querySelector(selector)));
+  await page.waitForSelector('.atlas-case.complete');
+  assert.ok(await page.evaluate(nodes => nodes.every(node => node?.isConnected), layers));
+  assert.equal(await page.$('.case-world'), null);
+  assert.ok(await page.evaluate(() => {
+    const desk = document.querySelector('.walnut').getBoundingClientRect();
+    const box = document.querySelector('.desk-case').getBoundingClientRect();
+    return box.bottom <= desk.bottom && box.bottom > desk.top;
+  }));
+  const before = await page.evaluate(() => history.length);
+  await page.emulateMediaFeatures([{ name:'prefers-reduced-motion', value:'reduce' }]);
+  await Promise.all([page.waitForNavigation(), page.click('.desk-case')]);
+  await page.waitForSelector('.atlas-case.complete');
+  assert.equal(await page.evaluate(() => history.length), before);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type), 'reload');
+  assert.equal(await page.$('.atlas-case canvas'), null);
 });
 
 test('维尔汀分区互动、连续回应、地点对白与静音', async (t) => {
@@ -468,6 +468,7 @@ test('空白世界创建无坐标地点，关联后可从本机存档进入绘�
   await page.waitForSelector('::-p-text(✔ 保存)');
   await new Promise(r=>setTimeout(r,1100));
   await page.goto(server.resolvedUrls.local[0]);
+  await skipOpening(page);
   await page.waitForSelector('.place-info');
   assert.match(await page.$eval('.place-info',el=>el.textContent),/箱内/);
   await click('地点档案');

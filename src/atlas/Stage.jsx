@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { chapterTitle, siteChapters, sceneRoute, sceneWindow } from './catalog.js';
+import { WindowRain } from './WindowRain.jsx';
 import { Desk } from './Desk.jsx';
-import { loadingCase } from './case.js';
+import { loadingCase, reopenCase } from './case.js';
 import { Button, IconButton } from 'archive-ui-react';
 import * as T from 'three';
 import { createGlobe, onSphere } from './globe.js';
@@ -558,6 +559,7 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
   return (
     <section className="stage" aria-label={region ? '区域模型' : '世界地球仪'}>
       <div className="room">
+        <WindowRain />
         <div className="desk-frame" aria-hidden="true" />
         <div className="viewport" ref={host}>
           {pages.length > 0 && (
@@ -618,6 +620,8 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
           site={event.site}
           context={{ quiet: !!region || quiet, reading, eventId: event.id, year: storyYear(event) }}
         />
+        {!region && <button type="button" className="desk-case" title="重新开箱 · 刷新页面"
+          aria-label="重新开箱，刷新页面" onClick={reopenCase} />}
       </div>
       {status && status !== globeLoading && status !== cityLoading && (
         <div className="stage-status" role="status">
