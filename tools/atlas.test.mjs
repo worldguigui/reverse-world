@@ -237,3 +237,22 @@ test('船、河、电话亭、路灯独立，删除不复活，跨事件补间�
   assert.ok(Math.abs(resolvedShot(route[1],route).frames[boat.id].x+1.215)<.0001);
   assert.equal(site.shots[route[1].id].frames[boat.id],undefined);
 });
+
+import { packWorld } from '../src/core/worldPackage.js';
+import { unzipSync, strFromU8 } from 'fflate';
+test('世界包内嵌剪纸，跨地点和事件图片去重，损坏包拒绝导入',async()=>{
+  const world=normalizeProject(data);
+  const src='data:image/png;base64,AQID';
+  world.events[0].image=src;
+  world.scenery.assets.picture={name:'素材',src};
+  world.scenery.sites.london.background='picture';
+  const bytes=await packWorld(world,path=>readFileSync('public/'+path));
+  const files=unzipSync(bytes);
+  const refs=JSON.parse(strFromU8(files['world.json']));
+  assert.deepEqual(refs.events[0].image,refs.scenery.assets.picture.src);
+  const loaded=await importProjectFile(new File([bytes],'测试.world'));
+  assert.equal(loaded.events[0].image,src);
+  assert.deepEqual(loaded.scenery.sites,world.scenery.sites);
+  assert.ok(loaded.scenery.assets.print_boat.src.startsWith('data:image/png;base64,'));
+  await assert.rejects(importProjectFile(new File([bytes.slice(0,100)],'损坏.world')));
+});

@@ -1,3 +1,4 @@
+import { downloadPackage } from '../../core/storage.js';
 import { pickFile } from '../../utils/files.js';
 import { useStore } from '../../store/index.js';
 import { session } from '../../session.js';
@@ -41,8 +42,14 @@ export function ProjectMenu({ onClose, onWorkshop }) {
       {item('真实地球地图', () => generateRealEarth())}
       {item('导入外部掩膜', () => pickFile('image/png,image/*').then((f) => f && importTerrainMask(f)))}
       <div className="menu-sep" />
-      {item('导入项目 (.world.json)', () => pickFile('.json,application/json').then((f) => f && importFile(f)))}
+      {item('导入项目 (.world / .world.json)', () => pickFile('.world,.json,application/json').then((f) => f && importFile(f)))}
       {item('导出项目', exportProject)}
+      {item('导出资源包 (.world)', async ()=>{
+        const {project,toast}=useStore.getState();
+        if (!project) return toast('请先打开一个世界');
+        try { await downloadPackage(project); }
+        catch (error) { toast('导出失败 · '+error.message); }
+      })}
       {item('创意工坊', onWorkshop)}
       <div className="menu-sep" />
       {item('世界概览', () => { setMode('browse'); openOverview(); })}

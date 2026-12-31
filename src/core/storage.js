@@ -55,10 +55,48 @@ async function idbDelete(key) {
 
 const CORRUPT_PREFIX = `${KEY}-corrupt-`;
 
+// IndexedDB stores the binaries as Blob handles in the same atomic snapshot.
+// The reader creates URLs without reading image bytes. The editor restores portable data URLs.
+function snapshot(project) {
+  if (!project.scenery) return project;
+  const assets=Object.fromEntries(Object.entries(project.scenery.assets).map(([id,item])=>{
+    const match=/^data:([^;]+);base64,/.exec(item.src);
+    if (!match) return [id,item];
+    const bytes=Uint8Array.from(atob(item.src.slice(match[0].length)),c=>c.charCodeAt(0));
+    return [id,{...item,src:new Blob([bytes],{type:match[1]})}];
+  }));
+  return {...project,scenery:{...project.scenery,assets}};
+}
+
+async function restore(raw,preview=false) {
+  const binaries=[];
+  for (const [id,item] of Object.entries(raw.scenery?.assets??{})) {
+    if (!(item?.src instanceof Blob)) continue;
+    const blob=item.src;
+    if (preview) {
+      binaries.push([id,blob]);
+      item.src='data:'+blob.type+';base64,';
+    } else {
+      item.src=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=()=>reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+  }
+  const project=normalizeProject(raw);
+  for (const [id,blob] of binaries) {
+    const asset=project.scenery.assets[id];
+    if (asset) asset.src=URL.createObjectURL(blob);
+  }
+  return project;
+}
+
 // 阅读页只预览存档，不执行编辑器的坏档隔离或自动保存。
 export async function previewStoredProject() {
   const raw = await idbGet(KEY);
-  return raw == null ? null : normalizeProject(raw);
+  return raw == null ? null : restore(raw,true);
 }
 
 /**
@@ -88,7 +126,7 @@ export async function loadStoredProject() {
   if (raw == null) return { status: 'empty', project: null };
 
   try {
-    return { status: 'ok', project: normalizeProject(raw) };
+    return { status: 'ok', project: await restore(structuredClone(raw)) };
   } catch (err) {
     // 坏档隔离：先原样备份到独立键，再清掉当前键。
     // 不做这一步，用户随手「新建世界」就会用空白项目覆盖掉唯一副本。
@@ -120,7 +158,7 @@ export async function saveNow(project) {
   // 坏档还没复制出去：宁可不存新档，也不能覆盖唯一副本
   if (writesBlocked) return false;
   try {
-    await idbPut(KEY, project);
+    await idbPut(KEY, snapshot(project));
     return true;
   } catch (err) {
     console.warn('[storage] 保存失败：', err);
@@ -164,6 +202,20 @@ export function downloadProject(project) {
 
 /** 读入 .world.json：结构检查交给 normalizeProject，不对就抛错 */
 export async function importProjectFile(file) {
+  if (/\.world$/i.test(file.name) || (file.slice && await file.slice(0,2).text()==='PK')) {
+    const {unpackWorld}=await import('./worldPackage.js');
+    return unpackWorld(new Uint8Array(await file.arrayBuffer()));
+  }
   const text = await file.text();
   return normalizeProject(JSON.parse(text));
+}
+
+export async function downloadPackage(project) {
+  const {packWorld}=await import('./worldPackage.js');
+  const bytes=await packWorld(project);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
+  a.download=(project.name||'未命名世界')+'.world';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }

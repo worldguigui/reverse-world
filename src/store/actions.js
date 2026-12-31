@@ -244,7 +244,7 @@ export const createActionsSlice = (set, get) => ({
     }
     const res = await fetch(target, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`读取世界文件失败（HTTP ${res.status}）`);
-    const project = P.normalizeProject(await res.json());
+    const project = await importProjectFile(await res.blob());
     const title = `正在打开「${project.name}」`;
     const show = async (detail, progress) => {
       get().setLoading({ title, detail, progress });
