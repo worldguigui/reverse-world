@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { catalogue, sceneFields, sceneRoute, sceneWindow } from '../../../atlas/catalog.js';
 import { SceneRain, scenePan, stage } from '../../../atlas/Stage.jsx';
-import { defaultLayers, poseFor, shotFor } from '../../../core/scenery.js';
+import { defaultLayers, poseFor, shotFor, resolvedShot } from '../../../core/scenery.js';
 import { uid } from '../../../core/project.js';
 import './sceneEditor.css';
 
@@ -14,7 +14,7 @@ function Slider({label, value, min, max, step=.01, set}) {
   </label>;
 }
 
-function Preview({event, events, pan, pose, move}) {
+function Preview({event, events, pan, pose, move, pick}) {
   const host = useRef(null), api = useRef(null), drag = useRef(null);
   const [status,setStatus] = useState('');
   useEffect(()=>{
@@ -23,7 +23,7 @@ function Preview({event, events, pan, pose, move}) {
     return ()=>api.current?.destroy();
   },[]);
   useEffect(()=>{
-    api.current?.update(event.site.id,event,[],sceneWindow(events,event),pan);
+    api.current?.update(event.site.id,event,[],sceneWindow(events,event),pan,sceneRoute(events,event));
   },[event,events,pan]);
   return <div className="scene-preview">
     <div className="viewport" ref={host}>
@@ -31,7 +31,15 @@ function Preview({event, events, pan, pose, move}) {
       {pose && <div className="scene-drag"
         onPointerDown={e=>{
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = {x:e.clientX,y:e.clientY,pose,scale:api.current.dragScale()};
+          drag.current = {x:e.clientX,y:e.clientY,pose,scale:api.current?.dragScale() || 1};
+        }}
+        onPointerUp={e=>{
+          const d=drag.current;
+          if (d && Math.hypot(e.clientX-d.x,e.clientY-d.y)<3) {
+            const id=api.current?.pick(e.clientX,e.clientY);
+            if (id) pick(id);
+          }
+          drag.current=null;
         }}
         onPointerMove={e=>{
           const d = drag.current;
@@ -41,7 +49,7 @@ function Preview({event, events, pan, pose, move}) {
             y:limit(d.pose.y-(e.clientY-d.y)/d.scale,5)});
         }}/>}
     </div>
-    <p>{status || (pose ? '拖动画面移动所选图层 · 滚轮缩放预览' : '拖动画面旋转预览 · 滚轮缩放')}</p>
+    <p>{status || (pose ? '单击选取 · 拖动移动当前层 · 滚轮缩放预览' : '拖动画面旋转预览 · 滚轮缩放')}</p>
   </div>;
 }
 
@@ -66,9 +74,27 @@ export default function SceneEditor({project,initial,apply,close}) {
     el.showModal();
     return ()=>el.close();
   },[]);
-  const [world,setWorld] = useState(project.scenery);
+  const [world,replace] = useState(project.scenery);
+  const history=useRef({past:[],future:[]});
+  function setWorld(next) {
+    const h=history.current;
+    if (!h.grouped) {
+      h.past.push(world);
+      if (h.past.length>60) h.past.shift();
+      h.grouped=h.active;
+    }
+    h.future=[];
+    replace(next);
+  }
+  function undo(from,to) {
+    if (!from.length) return;
+    to.push(world);
+    replace(from.pop());
+  }
+  const {past,future}=history.current;
   const [id,select] = useState(initial ?? 'ev_jurk20bt');
   const [layerId,pick] = useState('cut0');
+  const [playing,play] = useState(false);
   const [asset,setAsset] = useState('');
   const [drag,setDrag] = useState(true);
   const [error,setError] = useState('');
@@ -86,12 +112,35 @@ export default function SceneEditor({project,initial,apply,close}) {
   const {layers,shots} = config;
   const layer = layers.find(l=>l.id===layerId) ?? layers[0];
   const index = layers.indexOf(layer);
-  const take = event && shotFor(event);
+  const take = event && resolvedShot(event,route);
   const shot = shots[event?.id] ?? {};
   const keyed = !!shot.frames?.[layer?.id];
   const pose = layer && poseFor(layer,take ?? {});
   const pan = event && scenePan(route,event);
 
+  useEffect(()=>{
+    if (!playing) return;
+    if (!route[step+1]) { play(false); return; }
+    const timer=setTimeout(()=>select(route[step+1].id),Math.max(900,take.duration??760,...Object.values(take.frames).map(f=>f.ms??0))+250);
+    return ()=>clearTimeout(timer);
+  },[playing,step,local]);
+  function changeLayer(values) {
+    patch({layers:layers.map(l=>l===layer?{...l,...values}:l)});
+  }
+  function removeLayer() {
+    const rest=Object.fromEntries(Object.entries(shots).map(([id,s])=>{
+      const frames={...s.frames};
+      delete frames[layer.id];
+      return [id,{...s,frames}];
+    }));
+    patch({layers:layers.filter(l=>l!==layer),shots:rest});
+  }
+  function duplicate() {
+    const id=uid('layer');
+    const item={...pose,id,name:layer.name+' 副本',x:pose.x+.25,locked:false};
+    patch({layers:[...layers,item]});
+    pick(id);
+  }
   function patch(values) {
     setWorld({...world,sites:{...world.sites,[siteId]:{...config,...values}}});
   }
@@ -101,12 +150,13 @@ export default function SceneEditor({project,initial,apply,close}) {
   function keyframe(value) {
     const frames = {...shot.frames};
     if (value) {
-      const {x,y,z,scale,angle,hidden} = value;
-      frames[layer.id] = {x,y,z,scale,angle,hidden};
+      const {x,y,z,scale,angle,hidden,tilt,turn,tint,opacity,ms} = value;
+      frames[layer.id] = {x,y,z,scale,angle,hidden,tilt:tilt??0,turn:turn??0,tint:tint??"#ffffff",opacity:opacity??1,ms};
     } else delete frames[layer.id];
     camera({frames});
   }
   function transform(values) {
+    if (layer.locked) return;
     if (keyed) keyframe({...pose,...values});
     else patch({layers:layers.map(l=>l===layer ? {...l,...values} : l)});
   }
@@ -128,7 +178,7 @@ export default function SceneEditor({project,initial,apply,close}) {
       const item = await readAsset(file);
       const found = Object.keys(world.assets).find(k=>world.assets[k].src===item.src);
       const key = found || uid('art');
-      if (!found) setWorld(w=>({...w,assets:{...w.assets,[key]:item}}));
+      if (!found) replace(w=>({...w,assets:{...w.assets,[key]:item}}));
       setAsset(key);
     } catch (e) { setError(e.message || '图片读取失败'); }
     finally { setBusy(false); }
@@ -140,13 +190,33 @@ export default function SceneEditor({project,initial,apply,close}) {
     </select></label>;
   }
   return createPortal(<dialog className="scene-editor" ref={dialog} onCancel={close}
-    aria-label="二级地图场景" onKeyDown={e=>e.stopPropagation()}>
+    onPointerDownCapture={()=>{history.current.active=true;history.current.grouped=false;}}
+    onPointerUpCapture={()=>{history.current.active=false;history.current.grouped=false;}}
+    aria-label="二级地图场景"  onKeyDown={e=>e.stopPropagation()}>
     <header><strong>二级地图场景</strong>
+      <button disabled={!past.length} onClick={()=>undo(past,future)}>撤销</button>
+      <button disabled={!future.length} onClick={()=>undo(future,past)}>重做</button>
       <button onClick={close}>取消</button>
       <button className="apply" disabled={busy} onClick={()=>apply(world)}>应用到世界</button>
     </header>
     {!event ? <p>请先为事件指定地点或坐标，再编辑场景。</p> : <main>
-      <Preview events={local} {...{event,pan}} pose={drag && pose} move={transform}/>
+      <section className="scene-work">
+        <Preview events={local} {...{event,pan,pick}} pose={drag && pose} move={transform}/>
+        <div className="scene-tracks">
+          <table><tbody>{[null,...layers].map(l=><tr key={l?.id??'camera'}>
+            <th><button aria-pressed={l ? layer===l : playing} onClick={()=>{
+              if (l) pick(l.id);
+              else { if (!playing && !route[step+1]) select(route[0].id); play(!playing); }
+            }}>{l ? (l.locked?'🔒 ':'')+l.name : playing?'Ⅱ 暂停':'▶ 连播'}</button></th>
+            {route.map((e,i)=><td key={e.id}>
+              <button title={e.title} aria-current={e===event?'step':undefined}
+                onClick={()=>{play(false);select(e.id);if(l)pick(l.id);}}>
+                {l ? shots[e.id]?.frames?.[l.id]?'◆':'·' : i+1}
+              </button>
+            </td>)}
+          </tr>)}</tbody></table>
+        </div>
+      </section>
       <aside>
         <label>地点<select aria-label="地点" value={siteId} onChange={e=>{
           select(all.find(item=>item.site.id===e.target.value).id);
@@ -164,6 +234,13 @@ export default function SceneEditor({project,initial,apply,close}) {
         <Slider label="平移" min={-4} max={4} value={pan} set={pan=>camera({pan})}/>
         <Slider label="缩放" min={.4} max={2.5} value={take.zoom??1} set={zoom=>camera({zoom})}/>
         <Slider label="时长 ms" min={0} max={6000} step={20} value={take.duration??760} set={duration=>camera({duration})}/>
+        <label>缓动<select value={take.ease??'smooth'} onChange={e=>camera({ease:e.target.value})}>
+          <option value="smooth">平滑</option><option value="linear">线性</option>
+          <option value="in">加速</option><option value="out">减速</option>
+        </select></label>
+        <Slider label="俯仰" min={-.35} max={.9} value={take.pitch??0} set={pitch=>camera({pitch})}/>
+        <Slider label="偏航" min={-1.5} max={1.5} value={take.yaw??0} set={yaw=>camera({yaw})}/>
+        <Slider label="灯光" min={0} max={3} value={take.light??1} set={light=>camera({light})}/>
         <label>剪报<select aria-label="剪报" value={take.labels?'labels':'full'}
           onChange={e=>camera({labels:e.target.value==='labels'})}>
           <option value="labels">只显示标题</option><option value="full">显示插图</option>
@@ -189,12 +266,20 @@ export default function SceneEditor({project,initial,apply,close}) {
           {layers.map((l,i)=><option key={l.id} value={l.id}>{i+1} · {l.name}{poseFor(l,take).hidden?'（隐藏）':''}</option>)}
         </select></label>
         {layer && <>
+          <button onClick={()=>changeLayer({locked:!layer.locked})}>{layer.locked?'解锁':'锁定'}</button>
+          <button onClick={duplicate}>复制</button>
+          <fieldset disabled={layer.locked}>
+          <label>名称<input value={layer.name} onChange={e=>changeLayer({name:e.target.value})}/></label>
           <div>
             <button disabled={!index} onClick={()=>reorder(-1)}>后移</button>
             <button disabled={index===layers.length-1} onClick={()=>reorder(1)}>前移</button>
-            {layer.asset && <button onClick={()=>patch({layers:layers.filter(l=>l!==layer)})}>移除</button>}
+            {layer.asset && <button onClick={removeLayer}>移除</button>}
           </div>
           <label><input type="checkbox" checked={keyed} onChange={()=>keyframe(keyed?null:pose)}/>本事件关键帧</label>
+          {keyed && <Slider label="本层 ms" min={0} max={6000} step={20}
+            value={pose.ms??take.duration??760} set={ms=>transform({ms})}/>}
+          <label><input type="checkbox" checked={!!layer.interpolate}
+            onChange={()=>changeLayer({interpolate:!layer.interpolate})}/>自动补间空白事件</label>
           <small>{keyed?'仅修改当前事件，取消勾选即删除关键帧':'修改地点默认值，已有关键帧的事件保持不变'}</small>
           <label><input type="checkbox" checked={drag} onChange={()=>setDrag(!drag)}/>拖动图层</label>
           <label><input type="checkbox" checked={!pose.hidden} onChange={()=>transform({hidden:!pose.hidden})}/>显示图层</label>
@@ -203,6 +288,11 @@ export default function SceneEditor({project,initial,apply,close}) {
           <Slider label="深度" min={-3} max={3} value={pose.z??-1.06+Math.min(index,2)*.86} set={z=>transform({z})}/>
           <Slider label="尺寸" min={.05} max={4} value={pose.scale} set={scale=>transform({scale})}/>
           <Slider label="旋转 °" min={-180} max={180} step={1} value={pose.angle} set={angle=>transform({angle})}/>
+          <Slider label="倾斜 °" min={-180} max={180} step={1} value={pose.tilt??0} set={tilt=>transform({tilt})}/>
+          <Slider label="转向 °" min={-180} max={180} step={1} value={pose.turn??0} set={turn=>transform({turn})}/>
+          <Slider label="不透明度" min={0} max={1} value={pose.opacity??1} set={opacity=>transform({opacity})}/>
+          <label>着色<input type="color" value={pose.tint??'#ffffff'} onChange={e=>transform({tint:e.target.value})}/></label>
+          </fieldset>
         </>}
       </aside>
     </main>}

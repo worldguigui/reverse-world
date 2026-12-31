@@ -1,5 +1,5 @@
 import './sceneRain.css';
-import { shotFor } from '../core/scenery.js';
+import { shotFor, resolvedShot, ease } from '../core/scenery.js';
 import { useEffect, useRef, useState } from 'react';
 import { chapterTitle, siteChapters, sceneRoute, sceneWindow } from './catalog.js';
 import { WindowRain } from './WindowRain.jsx';
@@ -122,6 +122,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
     index.style.transform = 'matrix(' + [right.x * scale / w, -right.y * scale / w,
       down.x * scale / h, -down.y * scale / h, x, y].join(',') + ')';
   }
+  let cameraPose={yaw:0,pitch:0,light:1}, fromPose, instant;
   let config, takeSettings = {}, layoutKey, startTime, startPan, startZoom, milliseconds;
   let framing = 0, aim = 0, frameZoom = 1, lens = 1;
   let clips = [], selected, generation = 0;
@@ -222,9 +223,13 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       const reading = T.MathUtils.smoothstep(flip, .06, .77);
       const arch = Math.sin(Math.PI * T.MathUtils.smoothstep(flip, .34, 1));
       const mix = (from, to) => T.MathUtils.lerp(from, to, reading);
-      const progress = milliseconds ? T.MathUtils.smoothstep(now-startTime,0,milliseconds) : 1;
+      const elapsed = instant ? Infinity : now-startTime;
+      const progress = milliseconds ? ease(elapsed/milliseconds,takeSettings.ease) : 1;
+      for (const k of ['yaw','pitch','light'])
+        cameraPose[k]=T.MathUtils.lerp(fromPose[k],takeSettings[k] ?? (k==='light'?1:0),progress);
+      sun.intensity=2.75*cameraPose.light;
       if (progress < 1) again = true;
-      city.userData.pose(config, takeSettings, progress);
+      if (city.userData.pose(config,takeSettings,elapsed,milliseconds)) again=true;
       if (config?.shots[selected] || (preview && !milliseconds)) {
         framing = T.MathUtils.lerp(startPan,aim,progress);
         lens = T.MathUtils.lerp(startZoom,frameZoom,progress);
@@ -234,8 +239,8 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       }
       if (Math.abs(aim-framing)>.001 || Math.abs(lens-frameZoom)>.001) again = true;
       const pan = framing * (1-reading) * (1-T.MathUtils.smoothstep(Math.abs(wrap(angles.lng)),.25,1));
-      const yaw = wrap(angles.lng) + .115*pan;
-      city.rotation.set(mix(angles.lat, 1.27), mix(yaw, 0), 0, 'XYZ');
+      const yaw = wrap(angles.lng)+cameraPose.yaw + .115*pan;
+      city.rotation.set(mix(angles.lat+cameraPose.pitch, 1.27), mix(yaw, 0), 0, 'XYZ');
       host.dataset.pitch = angles.lat.toFixed(3);
       host.dataset.yaw = yaw.toFixed(3);
       // At high elevation the long edge sweeps across the vertical axis.
@@ -417,16 +422,19 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       }
     });
   return {
-    update(next, event, marks, neighbourhood, shot) {
+    update(next, event, marks, neighbourhood, shot, route=[]) {
       aim = shot;
       config = event?.scenery;
       const lastLabels = takeSettings.labels;
-      takeSettings = shotFor(event);
+      takeSettings = resolvedShot(event,route);
+      fromPose={...cameraPose};
+      if (!next) sun.intensity=2.75;
       frameZoom = takeSettings.zoom ?? 1;
       startPan = framing;
       startZoom = lens;
       startTime = performance.now();
-      milliseconds = motion.matches || next !== region || selected === event.id ? 0 : takeSettings.duration ?? 760;
+      instant = motion.matches || next !== region || selected === event.id;
+      milliseconds = instant ? 0 : takeSettings.duration ?? 760;
       const key = JSON.stringify([config?.background,config?.layers.map(l=>[l.id,l.asset])]);
       if (next !== region || motion.matches) framing = aim;
       const changed = lastLabels !== takeSettings.labels || selected !== event.id || clips.length !== neighbourhood.length ||
@@ -508,6 +516,12 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       } else if (moved) reset(!region && target.zoom > 1.2);
       else if (changed && city) refreshScenes();
       wake();
+    },
+    pick(x,y) {
+      const box=canvas.getBoundingClientRect();
+      const ray=new T.Raycaster();
+      ray.setFromCamera({x:2*(x-box.left)/box.width-1,y:1-2*(y-box.top)/box.height},camera);
+      return city?.userData.pick(ray);
     },
     dragScale: () => (city?.scale.x || 1) * scale,
     didDrag: () => paperDrag,
@@ -595,7 +609,7 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
           const p = places.get(el.dataset.site).site;
           return { el, point: onSphere(p.lat, p.lng, 1.014), active: p.id === event.site?.id };
         }).sort((a, b) => Number(b.active) - Number(a.active));
-    api.current?.update(city, event, marks, neighbours, shot);
+    api.current?.update(city, event, marks, neighbours, shot, route);
   }, [city, event, places, useMap, raster, events, groupId]);
   async function closeFolio() {
     if (folding.current) return;

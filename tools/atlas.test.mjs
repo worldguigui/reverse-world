@@ -222,3 +222,18 @@ test('场景随世界文件往返，素材跨地点复用，关键帧按事件�
   assert.deepEqual(rows.map(e=>e.site),events.map(e=>e.site));
   assert.deepEqual(result.scenery,normalizeProject(result).scenery);
 });
+
+import { resolvedShot } from '../src/core/scenery.js';
+test('船、河、电话亭、路灯独立，删除不复活，跨事件补间不写回存档',()=>{
+  const project=normalizeProject(data);
+  const site=project.scenery.sites.london;
+  const boat=site.layers.find(l=>l.asset==='print_boat');
+  assert.ok(boat);
+  site.layers=site.layers.filter(l=>l.asset!=='print_lamp');
+  assert.ok(normalizeProject(project).scenery.sites.london.layers.every(l=>l.asset!=='print_lamp'));
+  const route=['ev_jurk20bt','ev_jurkirrd','ev_66rblaz'].map(id=>({id,scenery:site}));
+  delete site.shots[route[1].id].frames[boat.id];
+  boat.interpolate=true;
+  assert.ok(Math.abs(resolvedShot(route[1],route).frames[boat.id].x+1.215)<.0001);
+  assert.equal(site.shots[route[1].id].frames[boat.id],undefined);
+});

@@ -29,3 +29,17 @@
   .scene-editor strong {font-size:14px}
   .scene-preview p {font-size:12px;bottom:0}
 }
+.scene-work {display:grid;min-height:0;min-width:0;grid-template-rows:minmax(0,1fr) min(23vh,200px)}
+.scene-tracks {overflow:auto;border-top:1px solid #655b48;padding:6px;background:#171d20}
+.scene-tracks th {position:sticky;left:0;background:#171d20}
+.scene-tracks tr:first-child {position:sticky;top:0;z-index:1;background:#171d20}
+.scene-tracks button {min-width:44px;padding:3px 8px;border-color:#363b39;background:#242b2d}
+.scene-tracks th button {width:130px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
+.scene-tracks :is([aria-pressed=true],[aria-current=step]) {color:#f6d092;border-color:#ad8551;background:#493b2c}
+.scene-editor fieldset {border:none;padding:0;margin:0;min-width:0}
+.scene-editor fieldset input:not([type]) {min-width:0;flex:1}
+@media(max-width:760px) {
+ .scene-work {grid-template-rows:minmax(0,1fr) 70px}
+ .scene-editor header button {font-size:12px;padding:5px}
+ .scene-editor strong {font-size:12px}
+}

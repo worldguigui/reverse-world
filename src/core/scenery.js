@@ -56,6 +56,9 @@ export function normalizeScenery(raw = {}) {
   const pose = v => ({
     x:num(v.x,-8,8,0), y:num(v.y,-5,5,0), scale:num(v.scale,.05,4,1),
     ...(Number.isFinite(v.z) && {z:num(v.z,-3,3)}),
+    tilt:num(v.tilt,-180,180,0), turn:num(v.turn,-180,180,0),
+    opacity:num(v.opacity,0,1,1), tint:/^#[a-f0-9]{6}$/i.test(v.tint)?v.tint:'#ffffff',
+    ...(Number.isFinite(v.ms) && {ms:num(v.ms,0,6000)}),
     angle:num(v.angle,-180,180,0), hidden:v.hidden===true
   });
   const sites = {};
@@ -68,13 +71,17 @@ export function normalizeScenery(raw = {}) {
       const asset = ref(layer.asset);
       if (!asset && ![0,1,2].includes(layer.cut)) continue;
       ids.add(layer.id);
-      layers.push({id:layer.id,locked:!!layer.locked,name:String(layer.name || layer.id),...pose(layer),
+      layers.push({id:layer.id,locked:!!layer.locked,interpolate:!!layer.interpolate,name:String(layer.name || layer.id),...pose(layer),
         ...(asset ? {asset} : {cut:layer.cut})});
     }
     const shots = Object.fromEntries(record(site.shots).filter(([,v])=>v).map(([id,v])=>{
       const frames = Object.fromEntries(record(v.frames).filter(([k,f])=>ids.has(k)&&f)
         .map(([k,f])=>[k,pose(f)]));
       return [id,{
+        ...(['linear','smooth','in','out'].includes(v.ease) && {ease:v.ease}),
+        ...(Number.isFinite(v.light) && {light:num(v.light,0,3)}),
+        ...(Number.isFinite(v.pitch) && {pitch:num(v.pitch,-.35,.9)}),
+        ...(Number.isFinite(v.yaw) && {yaw:num(v.yaw,-1.5,1.5)}),
         ...(typeof v.labels==="boolean" && {labels:v.labels}),
         ...(Number.isFinite(v.boat) && {boat:num(v.boat,-3,3)}),
         ...(Number.isFinite(v.pan) && {pan:num(v.pan,-4,4)}),
@@ -87,4 +94,35 @@ export function normalizeScenery(raw = {}) {
     sites[key]={version:site.version===2?2:1,background:ref(site.background),illustration:ref(site.illustration),layers,shots};
   }
   return {assets,sites};
+}
+
+export function ease(t, mode) {
+  t = Math.max(0,Math.min(1,t));
+  if (mode==='linear') return t;
+  if (mode==='in') return t*t;
+  if (mode==='out') return 1-(1-t)**2;
+  return t*t*(3-2*t);
+}
+
+// Fill only gaps bracketed by explicit frames in this chapter. Never write derived keys.
+export function resolvedShot(event, route) {
+  const shot = shotFor(event);
+  const frames = {...shot.frames};
+  const index = route.indexOf(event);
+  for (const layer of event.scenery?.layers ?? []) {
+    if (!layer.interpolate || frames[layer.id] || index<0) continue;
+    const key = i=>shotFor(route[i]).frames?.[layer.id];
+    let a=index-1,b=index+1;
+    while (a>=0 && !key(a)) a--;
+    while (b<route.length && !key(b)) b++;
+    if (a<0 || b===route.length) continue;
+    const left=key(a), right=key(b), t=(index-a)/(b-a);
+    const result = {...left};
+    for (const field of ['x','y','z','scale','angle','tilt','turn','opacity']) {
+      if (Number.isFinite(left[field]) && Number.isFinite(right[field]))
+        result[field] = left[field]+(right[field]-left[field])*t;
+    }
+    frames[layer.id] = result;
+  }
+  return {...shot,frames};
 }

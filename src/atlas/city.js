@@ -1,4 +1,4 @@
-import { defaultLayers, poseFor } from '../core/scenery.js';
+import { defaultLayers, poseFor, ease } from '../core/scenery.js';
 import { library } from '../core/prints.js';
 import * as T from 'three';
 
@@ -366,24 +366,51 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
     leaf.material.emissive.setScalar(.38);
     return {hinge, leaf, depth, base:leaf.position.y, missing:!image};
   });
-  root.userData.pose = (config, shot, progress) => {
+  root.userData.pick = ray => {
+    for (const hit of ray.intersectObjects(layers.map(p=>p.leaf),false)) {
+      const leaf=hit.object;
+      if (!leaf.visible || !leaf.material.opacity) continue;
+      const image=leaf.material.map.image;
+      if (!leaf.userData.alpha) {
+        const ctx=surface(image.width,image.height);
+        ctx.drawImage(image,0,0);
+        leaf.userData.alpha=ctx.getImageData(0,0,image.width,image.height).data;
+      }
+      const pixel=Math.floor((1-hit.uv.y)*image.height)*image.width+Math.floor(hit.uv.x*image.width);
+      if (leaf.userData.alpha[4*pixel+3]>80) return leaf.userData.layer;
+    }
+  };
+  root.userData.pose = (config, shot, elapsed, duration) => {
+    let running=false;
 
     layers.forEach((part,i) => {
       const {leaf,base} = part;
-      const to = {z:-1.06+part.depth*.86,...poseFor(config?.layers[i] ?? settings[i],shot)};
+      const to = {tilt:0,turn:0,opacity:1,tint:'#ffffff',z:-1.06+part.depth*.86,...poseFor(config?.layers[i] ?? settings[i],shot)};
       if (part.shot !== shot) {
         part.shot = shot;
         part.from = part.current ?? to;
+        part.color = part.current ? leaf.material.color.clone() : new T.Color(to.tint);
+        part.target = new T.Color(to.tint);
       }
+      const ms=to.ms ?? duration;
+      const progress=ms ? ease(elapsed/ms,shot.ease) : 1;
+      if (progress<1) running=true;
       const mix = key => T.MathUtils.lerp(part.from[key],to[key],progress);
-      part.current = {z:mix('z'),x:mix('x'),y:mix('y'),angle:mix('angle'),scale:mix('scale')};
+      part.current = {tilt:mix('tilt'),turn:mix('turn'),opacity:mix('opacity'),z:mix('z'),x:mix('x'),y:mix('y'),angle:mix('angle'),scale:mix('scale')};
       part.hinge.position.z = part.current.z;
       leaf.userData.layer = settings[i].id;
       leaf.position.set(part.current.x,base+part.current.y,0);
-      leaf.rotation.z = T.MathUtils.degToRad(part.current.angle);
+      const {tilt,turn,angle,opacity} = part.current;
+      leaf.rotation.set(...[tilt,turn,angle].map(T.MathUtils.degToRad));
+      leaf.material.color.lerpColors(part.color,part.target,progress);
+      leaf.material.opacity=opacity;
+      leaf.material.transparent=opacity<1;
+      leaf.material.alphaTest=.45*opacity;
+      leaf.material.depthWrite=opacity>=1;
       leaf.scale.setScalar(part.current.scale);
-      leaf.visible = !part.missing && !to.hidden;
+      leaf.visible = !part.missing && !to.hidden && opacity>0;
     });
+    return running;
   };
   // Keep the city and its camera in place when leafing through a chapter.
   let labelsOnly = false;
