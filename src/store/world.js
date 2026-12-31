@@ -235,6 +235,7 @@ export const createWorldSlice = (set, get) => ({
     const { pendingCoords: c, eventDraft: d } = get();
     if (!p) return;
     const item = P.addItem(p, 'event', {
+      placeId: d.placeId ?? null, followPlace: !!d.followPlace,
       title: d.title || '新事件',
       description: d.description || '',
       image: d.image ?? null,
@@ -249,7 +250,7 @@ export const createWorldSlice = (set, get) => ({
     set({ eventDraft: {}, selection: { kind: 'event', id: item.id } });
     get().setMode('browse');
     get().mutateProject(() => {});
-    if (c) get().flyToItem('event', item);
+    if (item.lat!=null) get().flyToItem('event', item);
   },
 
   /** 提交绘制：坐标来自球面，名称与时间等字段来自 drawForm */

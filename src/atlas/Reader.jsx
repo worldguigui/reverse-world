@@ -128,7 +128,7 @@ function Directory({ project, all, page, close, filter, choose }) {
   );
 }
 
-function Archive({ event: e, filter, onRead, region }) {
+function Archive({ enter,event: e, filter, onRead, region }) {
   const place = e.site;
   const number = String(e.index + 1).padStart(3, '0');
   const placeholder = <div className="plate type-plate">{place?.en || 'ATLAS'}</div>;
@@ -160,8 +160,13 @@ function Archive({ event: e, filter, onRead, region }) {
         )}
         <Typography variant="display">{e.title}</Typography>
         <Typography className="place" variant="caption" as="div" tone="gold">
-          {[place?.country, place?.name].filter(Boolean).join(' · ') || '地点未定'}
+          {e.location || [place?.country, place?.name].filter(Boolean).join(' · ') || '地点未定'}
         </Typography>
+        {e.place && <details className="place-info"><summary>地点档案 · {e.place.name}</summary>
+          <p>{e.place.description || e.place.type}</p>
+          {e.sceneImage && e.sceneImage!==e.image && <img style={{width:'100%'}} alt={e.place.name} src={e.sceneImage}/>}
+          {!region && <Button size="sm" onClick={()=>enter(e)}>查看地点绘本</Button>}
+        </details>}
         <section className="prose">
           <Typography as="time" variant="caption" tone="gold">
             {e.date}
@@ -215,8 +220,8 @@ function Reader({ project, all, local, initial }) {
     event = events[index];
   const places = useMemo(() => {
     const result = new Map();
-    for (const e of events) if (e.site && !result.has(e.site.id)) result.set(e.site.id, e);
-    if (event.site) result.set(event.site.id, event);
+    for (const e of events) if (e.site?.lat!=null && !result.has(e.site.id)) result.set(e.site.id, e);
+    if (event.site?.lat!=null) result.set(event.site.id, event);
     return result;
   }, [events, event]);
   const readingTimer = useRef();
@@ -330,7 +335,7 @@ function Reader({ project, all, local, initial }) {
           leave={leave}
         />
 
-        <Archive region={state.region} event={event} filter={filter} onRead={onRead} />
+        <Archive enter={enter} region={state.region} event={event} filter={filter} onRead={onRead} />
       </main>
       {state.filter && (
         <Tag

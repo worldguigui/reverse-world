@@ -162,3 +162,36 @@ test('同坐标事件可逐个查看，场景窗口不跨章节或地点', () =>
   assert.deepEqual(sceneWindow(events, chicago, prologue.id).map(e => e.id), [chicago.id]);
   assert.deepEqual(sceneWindow([first[1]], first[1], prologue.id), [first[1]]);
 });
+
+import {replacePlaces} from '../src/core/places.js';
+import {addItem,updateItem,createProject} from '../src/core/project.js';
+test('地点继承、手动定位、年代配图和项目往返',()=>{
+ const p=createProject();
+ const root={id:'a',name:'伦敦',lat:51.5,lng:-.12};
+ const child={id:'b',name:'船',parentId:'a',eras:[{year:1960,image:'1960'},{year:1980,image:'1980'}]};
+ replacePlaces(p,[root,child]);
+ const ev=addItem(p,'event',{placeId:'b',followPlace:true,from:'1966'});
+ assert.equal(ev.lat,51.5);
+ replacePlaces(p,[{...root,lat:52},child]);
+ assert.equal(ev.lat,52);
+ updateItem(p,'event',ev.id,{lat:53});
+ replacePlaces(p,[root,child]);
+ assert.equal(ev.lat,53);
+ const saved=normalizeProject(JSON.parse(JSON.stringify(p)));
+ const [item]=catalogue(saved);
+ assert.equal(item.image,'1960');
+ assert.equal(item.location,'伦敦 / 船');
+ assert.equal(item.site.lat,53);
+ assert.throws(()=>replacePlaces(p,[child]));
+ assert.throws(()=>replacePlaces(p,[{...root,parentId:'b'},child]));
+ assert.throws(()=>replacePlaces(p,[]));
+ assert.equal(p.places.length,2);
+});
+test('无坐标的独立空间可读，不冒用地理位置',()=>{
+ const p=createProject();
+ replacePlaces(p,[{id:'box',name:'箱内'}]);
+ addItem(p,'event',{placeId:'box',followPlace:true});
+ const [e]=catalogue(normalizeProject(p));
+ assert.equal(e.site.lat,null);
+ assert.equal(e.site.name,'箱内');
+});

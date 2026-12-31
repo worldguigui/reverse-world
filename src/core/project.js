@@ -1,3 +1,4 @@
+import {validatePlaces,syncPlace} from './places.js';
 /**
  * 世界观数据模型：项目 = 一张脸（舞台）+ 一批内容（事件 / 路线 / 区域）。
  * 纯函数式 CRUD（直接改传入的 project 对象并返回创建的实体），
@@ -27,6 +28,7 @@ export function createProject({ name = '未命名世界', description = '' } = {
     baseRasterId: null, // 地图 id（工坊可编辑的那种），空 = 深色空球
     shape: { type: 'sphere' }, // 世界形状：sphere（球）| slab（平板）。舞台属性，与时间无关
     rasterMaps: [], // { id, name, w, h, dataUrl, maskDataUrl? } 地图（R+G=高度、B+A=RGB565 颜色；maskDataUrl=透明边界灰度掩膜，白=保留、黑=透明洞）
+    places: [],
     events: [],     // { id, title, description, image, lat, lng, from, to, tags, characters } 事件
                     //   from / to 是 Y…YMDHMS 时间串或 null；空格后是备注
                     //   lat / lng 为空 = 纯叙事事件：不上球、不渲染标注，只进编年史
@@ -175,11 +177,13 @@ export function normalizeProject(raw) {
     };
   });
   // 章节关系不放在事件上：章节自己拥有 eventIds，一个事件才能同时出现在多章里
+  p.places = validatePlaces(raw.places ?? []);
   p.events = needArray(raw.events, 'events').map((ev, i) => {
     const what = `events[${i}]`;
     needObject(ev, what);
     needId(ev, what);
-    return {
+    return syncPlace(p.places, {
+      ...(ev.placeId!=null ? {placeId:needString(ev.placeId,what+'.placeId'), followPlace:ev.followPlace===true}:{}),
       id: ev.id,
       title: needString(ev.title, `${what}.title`),
       description: needString(ev.description, `${what}.description`),
@@ -190,7 +194,7 @@ export function normalizeProject(raw) {
       to: needTime(ev.to, `${what}.to`),
       tags: needTags(ev.tags, `${what}.tags`),
       characters: needStrings(ev.characters, `${what}.characters`),
-    };
+    });
   });
   p.routes = needArray(raw.routes, 'routes').map((r, i) => {
     const what = `routes[${i}]`;
@@ -370,6 +374,7 @@ export function addItem(project, kind, data = {}) {
     ...(caps.timed ? { from: null, to: null } : {}),
     ...DEFAULTS[kind](clean),
   };
+  if(kind==='event') syncPlace(project.places,item);
   getList(project, kind).push(item);
   if (groupIds) setEventGroups(project, item.id, groupIds);
   return item;
@@ -382,6 +387,9 @@ export function updateItem(project, kind, id, patch) {
     // 事件没有颜色字段：传入也丢掉
     const { color: _unusedColor, ...rest } = patch;
     patch = normalizeTimes(kind, rest);
+    if(('lat' in patch || 'lng' in patch) && !('followPlace' in patch))patch.followPlace=false;
+    const next=syncPlace(project.places,{...item,...patch});
+    if(next.followPlace) Object.assign(patch,{lat:next.lat,lng:next.lng});
   } else if (kind === 'character') {
     patch = normalizeTimes(kind, patch);
   }
@@ -547,7 +555,7 @@ export function activeItems(project, kind, cursor) {
 export function hasContent(project) {
   if (!project) return false;
   return Boolean(
-    project.events.length
+    project.events.length || project.places?.length
     || project.routes.length
     || project.regions.length
     || project.characters.length

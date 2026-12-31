@@ -182,7 +182,7 @@ export class Globe {
     this.bodyMat.map = this._blankTex;
     this._uHeightTex.value = this._flatHeightTex;
     // 颜色贴图退回空体：旧颜色纹理刚被 dispose，不能留在槽位上被再次上传
-    this._uSurfaceColorTex.value = this._blankTex;
+    if (this._uAtmoColorTex) this._uAtmoColorTex.value = this._blankTex;
   }
 
   /**

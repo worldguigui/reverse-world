@@ -1,3 +1,4 @@
+import {ancestry,pointOf,placeImage} from '../core/places.js';
 import { timeTicks } from '../core/timeline.js';
 import { formatTime, timeYear } from '../core/datetime.js';
 
@@ -47,7 +48,7 @@ export const unlocatedScenes = {
   世纪末尺度: ['诺瓦米奇'],
 };
 
-const sites = [
+export const sites = [
   ['london', '伦敦', 'LONDON', '英国', 51.5085, -0.1203],
   ['chicago', '芝加哥', 'CHICAGO', '美国', 41.918, -87.642],
   ['vienna', '维也纳', 'VIENNA', '奥地利', 48.208, 16.374],
@@ -121,17 +122,28 @@ export function catalogue(project) {
     }
   const dated = timeTicks(project);
   return [...dated, ...project.events.filter((e) => timeYear(e.from) == null)].map((e, index) => {
-    const site = siteFor(e);
+    const path=ancestry(project.places,e.placeId);
+    const root=path[0], place=path.at(-1);
+    const point=pointOf(path);
+    const site=root ? {
+      id:'place:'+root.id,name:root.name,en:root.en||'',country:'',
+      lat:e.lat??point.lat,lng:e.lng??point.lng,scene:true,
+      plate:siteFor(root)?.id
+    } : siteFor(e);
+    const sceneImage=placeImage(path,timeYear(e.from));
+    const location=path.map(p=>p.name).join(' / ');
     const groups = chapters.get(e.id) ?? [];
     const cast = e.characters.map((id) => people.get(id)).filter(Boolean);
     return {
       ...e,
+      image:e.image||sceneImage,sceneImage,location,place,
       index,
       site,
       groups,
       cast,
       date: formatTime(e.from) || '日期未定',
       terms: [
+        location,place?.description,place?.en,
         e.title,
         e.description,
         site?.country,

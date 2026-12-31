@@ -148,7 +148,7 @@ export const createUISlice = (set, get) => ({
   // ---------------------------------------------------------------- 放置 / 绘制
 
   /** 落点由球面点击写入：放置表单要把坐标回显出来 */
-  setPendingCoords(coords) { set({ pendingCoords: coords }); },
+  setPendingCoords(coords) { set(s=>({ pendingCoords: coords, eventDraft:{...s.eventDraft,followPlace:false} })); },
   addDrawPoint(point) { set((s) => ({ drawCoords: [...s.drawCoords, point] })); },
   saveDraft(patch) { set((s) => ({ eventDraft: { ...s.eventDraft, ...patch } })); },
   clearDraft() { set({ eventDraft: {} }); },

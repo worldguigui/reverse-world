@@ -1,3 +1,4 @@
+import {Places} from './Places.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../../store/index.js';
@@ -33,6 +34,7 @@ function makeDraft(project, item) {
     groupIds: project.groups
       .filter((g) => g.eventIds?.includes(item.id))
       .map((g) => g.id),
+    placeId:item.placeId, followPlace:item.followPlace,
     lat: item.lat,
     lng: item.lng,
     from: item.from,
@@ -166,7 +168,7 @@ export function EventEditor({ id }) {
   useEffect(() => () => { alive.current = false; }, []);
   if (!item || !draft) return null;
 
-  const patch = (p) => setDraft((d) => ({ ...d, ...p }));
+  const patch = (p) => setDraft((d) => ({ ...d, ...p, ...(("lat" in p||"lng" in p)&&!("followPlace" in p)?{followPlace:false}:{}) }));
 
   // 保存与取消都回事件清单：这两张卡只是清单里的一条，处理完该回到列表继续翻
   const save = () => {
@@ -224,6 +226,7 @@ export function EventEditor({ id }) {
       </Labeled>
 
       {/* 关联与时空两段同时出现在左栏（见文件头注释），字段组抽成组件复用 */}
+      <Places draft={draft} patch={patch}/>
       <RelationFields draft={draft} patch={patch} />
 
       <SpaceTimeFields draft={draft} patch={patch} flyToItem={flyToItem} latId="event-lat" lngId="event-lng" />

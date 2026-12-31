@@ -116,9 +116,10 @@ function stage(host, setStatus, raster, raw) {
     if (!book) return;
     const ticket = ++generation;
     const images = await Promise.all(clips.map(async item => {
-      if (!item.image?.startsWith('data:image/')) return null;
+      const source=item.sceneImage||item.image;
+      if (!source?.startsWith('data:image/')) return null;
       const image = new Image();
-      image.src = item.image;
+      image.src = source;
       try { await image.decode(); return image; } catch { return null; }
     }));
     if (closed || book !== city || ticket !== generation) return;
@@ -414,7 +415,7 @@ function stage(host, setStatus, raster, raw) {
             .then(async ({ createCity, loadPlate }) => {
               if (closed || request !== cityRequest || next !== region) return;
               if (!globe) loader(65, cityLoading);
-              const plate = await loadPlate(next);
+              const plate = await loadPlate(location.plate??next);
               if (request !== cityRequest) return;
               if (closed || next !== region || city) return;
               city = createCity(location, plate);

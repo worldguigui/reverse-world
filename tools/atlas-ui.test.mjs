@@ -432,7 +432,7 @@ test('时间轴按钮、滚轮、拖动及窄屏复位保留剧情和比例', as
   for (let j = 0; j < 5; j++) await page.keyboard.press('ArrowRight');
   assert.equal(await title(), start);
   await page.waitForSelector('.still[aria-current] em');
-  assert.ok((await frame()) > original);
+  await page.waitForFunction(width => document.querySelector('.still[aria-current]').getBoundingClientRect().width > width, {}, original);
   assert.equal(await page.$eval('.film-winder input', el => el.getAttribute('aria-valuetext')), '30分');
   await page.mouse.click(r.x + r.width * 5/6, r.y + 8);
   assert.notEqual(await title(), start);
@@ -444,4 +444,34 @@ test('时间轴按钮、滚轮、拖动及窄屏复位保留剧情和比例', as
   await page.click('.rewind');
   await page.waitForSelector('.reel[data-level="0"]');
   assert.equal(await title(), selected);
+});
+
+test('空白世界创建无坐标地点，关联后可从本机存档进入绘本',async t=>{
+  const page=await browser.newPage();
+  t.after(()=>page.close());
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.setViewport({width:1400,height:850});
+  page.setDefaultTimeout(15000);
+  const click=async text=>(await page.waitForSelector('::-p-text('+text+')')).click();
+  await page.goto(server.resolvedUrls.local[0]+'?editor');
+  await click('新建空白世界');
+  await click('新建地点');
+  await page.type('[aria-label=地点名称]','箱内');
+  await click('保存地点');
+  await page.waitForSelector('[aria-label=选择地点] option:nth-child(2)');
+  await click('事件');
+  await page.waitForSelector('#event-title');
+  const selector='[aria-label=选择地点]';
+  await page.select(selector,await page.$eval(selector,el=>el.options[1].value));
+  await click('✔ 创建');
+  await page.waitForSelector('::-p-text(✔ 保存)');
+  await new Promise(r=>setTimeout(r,1100));
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForSelector('.place-info');
+  assert.match(await page.$eval('.place-info',el=>el.textContent),/箱内/);
+  await click('地点档案');
+  await click('查看地点绘本');
+  await page.waitForSelector('[data-folio]');
+  assert.deepEqual(errors,[]);
 });

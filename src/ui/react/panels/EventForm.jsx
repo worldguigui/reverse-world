@@ -1,3 +1,4 @@
+import {Places} from './Places.jsx';
 import { useEffect, useRef } from 'react';
 import { useStore } from '../../../store/index.js';
 import { fileToDataUrl } from '../../../utils/files.js';
@@ -37,6 +38,10 @@ export function EventForm() {
           : '单击球面选定具体位置'}
       </p>
 
+      <Places draft={{...draft,lat:pendingCoords?.lat,lng:pendingCoords?.lng}} patch={p=>{
+        if('lat' in p)setPendingCoords(p.lat==null?null:{lat:p.lat,lng:p.lng});
+        saveDraft({placeId:draft.placeId,followPlace:draft.followPlace,...p});
+      }}/>
       <Labeled label="标题">
         <input
           id="event-title"

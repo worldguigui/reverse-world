@@ -263,7 +263,7 @@ const profiles = {
 profiles.ev_66raee9 = profiles.ev_66rblaz;
 
 function printScene(ctx, item, image, active, fallback) {
-  const profile = image && profiles[item.id];
+  const profile = image && !item.sceneImage && profiles[item.id];
   const rand = x => Math.abs(Math.sin(x * 931.14) % 1);
   const seed = item.index + 1;
   const edge = new Path2D();
@@ -356,12 +356,23 @@ export function createCity(site, plate) {
   root.userData.display = (items, selected, images) => {
     const previous = new Map(scenes.filter(s => s.id).map(s =>
       [s.id, { x: s.hinge.position.x, lift: s.lift }]));
+    // Reserve the requested slot for the current location first. Adjacent
+    // clippings at the same place still need distinct, clickable positions.
+    const layout = new Map();
+    const free = [-1,0,1];
+    const priority = [...items].sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
+    for(const entry of priority){
+      const slot = ['left','middle','right'].indexOf(entry.place?.slot)-1;
+      if(!free.includes(slot)) continue;
+      layout.set(entry.id,slot);
+      free.splice(free.indexOf(slot),1);
+    }
     scenes.forEach((slot, i) => {
       const item = items[i];
       slot.id = item?.id;
       if (!item) return;
       const active = item.id === selected;
-      const position = i - (items.length - 1) / 2;
+      const position = layout.size ? (layout.get(item.id) ?? free.shift()) : i - (items.length - 1) / 2;
       const before = previous.get(item.id);
       slot.x = position * 2.34;
       slot.lift = before?.lift ?? 0;
