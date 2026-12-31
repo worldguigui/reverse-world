@@ -494,8 +494,8 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   await page.click('.scene-gallery button[title="电话亭"]');
   await page.click('.paper-maker summary');
   await page.waitForFunction(()=>document.querySelector('.paper-maker canvas').height>200);
-  await page.click('.paper-maker button');
-  await page.waitForSelector('.scene-gallery button:nth-child(5)');
+  await page.click('.paper-maker .art-actions button:first-child');
+  await page.waitForSelector('.scene-gallery button[title="电话亭 · 剪纸"]');
   const clickButton = text=>page.evaluate(name=>Array.from(document.querySelectorAll('.scene-editor button'))
     .find(b=>b.textContent===name).click(),text);
   await page.select(control('当前层'),'original_lamp');
@@ -582,4 +582,127 @@ test('静态图志仅在进入伦敦后读取该地点配置和图片，不提�
   await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
   assert.ok(requested.includes(boat));
   assert.deepEqual(requested.filter(path=>path.startsWith('scenes/')),['scenes/0.json']);
+});
+
+test('从零制作地点插图与剪纸，阅读页同步保存，资源包在空白环境还原',async t=>{
+  const {mkdtempSync,readdirSync,readFileSync,unlinkSync,rmdirSync}=await import('node:fs');
+  const {join}=await import('node:path');
+  const {tmpdir}=await import('node:os');
+  const {unpackWorld}=await import('../src/core/worldPackage.js');
+  const dir=mkdtempSync(join(tmpdir(),'atlas-ui-'));
+  const errors=[];
+  const first=await browser.createBrowserContext();
+  const second=await browser.createBrowserContext();
+  const url=server.resolvedUrls.local[0];
+  t.after(async()=>{
+    await first.close();
+    await second.close();
+    for (const name of readdirSync(dir)) unlinkSync(join(dir,name));
+    rmdirSync(dir);
+    assert.deepEqual(errors,[]);
+  });
+  async function open(context,suffix){
+    const p=await context.newPage();
+    p.on('pageerror',e=>errors.push(e.message));
+    p.setDefaultTimeout(15000);
+    await p.setViewport({width:1400,height:900});
+    await p.goto(url+suffix);
+    return p;
+  }
+  const click=async (p,text)=>(await p.waitForSelector('::-p-text('+text+')')).click();
+  const editor=await open(first,'?editor');
+  const session=await editor.createCDPSession();
+  await session.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});
+  await click(editor,'新建空白世界');
+  await click(editor,'新建地点');
+  await editor.type('[aria-label=地点名称]','松湾');
+  await click(editor,'保存地点');
+  await click(editor,'编辑二级地图场景');
+  await editor.waitForSelector('.scene-preview [data-folio]');
+  assert.equal(await editor.$('.scene-editor [aria-label=事件]'),null);
+  await editor.click('.illustration-maker summary');
+  await click(editor,'用作地点背景');
+  await editor.select('.illustration-maker select','松林剪影');
+  await click(editor,'添加为剪纸');
+  await editor.waitForSelector('.scene-tracks tr:nth-child(4)');
+  await editor.click('.scene-editor .apply');
+
+  await click(editor,'事件');
+  await editor.waitForSelector('#event-title');
+  await editor.type('#event-title','渡口来信');
+  const place=await editor.$eval('[aria-label=选择地点]',el=>el.options[1].value);
+  await editor.select('[aria-label=选择地点]',place);
+  await editor.select('[aria-label=从世界素材库选择配图]','0');
+  await click(editor,'✔ 创建');
+  await editor.waitForSelector('::-p-text(✔ 保存)');
+  await click(editor,'编辑二级地图场景');
+  const control=label=>'.scene-editor [aria-label="'+label+'"]';
+  await editor.waitForSelector('.scene-preview [data-folio]');
+  assert.ok(await editor.$eval(control('地点背景'),el=>el.value));
+  assert.equal(await editor.$$eval('.scene-tracks tr',rows=>rows.length),5);
+  await editor.click('.scene-editor .apply');
+  await editor.waitForFunction(async()=>{
+    const db=await new Promise(resolve=>{
+      const req=indexedDB.open('worldbuilding-tool');
+      req.onsuccess=()=>resolve(req.result);
+    });
+    const req=db.transaction('kv').objectStore('kv').get('current-project');
+    db.close();
+    return await new Promise(resolve=>{req.onsuccess=()=>resolve(req.result?.events.length===1);});
+  });
+  const enter=async p=>{
+    await skipOpening(p);
+    await p.waitForSelector('.place-info');
+    assert.match(await p.$eval('.place-info',el=>el.textContent),/松湾/);
+    await click(p,'地点档案');
+    await click(p,'查看地点绘本');
+    await p.waitForSelector('[data-folio]');
+    assert.equal(await p.$eval('[data-folio]',el=>el.dataset.folio),'place:'+place);
+  };
+  const live=await open(first,'');
+  await enter(live);
+  await editor.bringToFront();
+  await click(editor,'编辑二级地图场景');
+  await editor.waitForSelector(control('天气'));
+  await editor.click('.illustration-maker summary');
+  await editor.select('.illustration-maker select','山湖');
+  await editor.select('.illustration-maker label:nth-of-type(2) select','蓝夜');
+  await click(editor,'用作事件插图');
+  await editor.select(control('天气'),'storm');
+  await editor.click('.scene-editor .apply');
+  await live.bringToFront();
+  await live.waitForSelector('[data-folio] .up-rain.storm');
+  await live.waitForSelector('.place-info img[src^="blob:"]');
+  await editor.bringToFront();
+  await editor.click('[title=项目菜单]');
+  await click(editor,'导出资源包');
+  let filename;
+  for(let n=0;n<80&&!filename;n++) {
+    await new Promise(r=>setTimeout(r,100));
+    filename=readdirSync(dir).find(f=>f.endsWith('.world'));
+  }
+  assert.ok(filename);
+  const file=join(dir,filename);
+  const saved=unpackWorld(readFileSync(file));
+  assert.equal(saved.events.length,1);
+  assert.equal(saved.events[0].title,'渡口来信');
+  const scene=saved.scenery.sites['place:'+place];
+  assert.deepEqual(Object.keys(scene.shots),[saved.events[0].id]);
+  assert.equal(saved.scenery.assets[scene.background].src,saved.events[0].image);
+  assert.match(saved.scenery.assets[scene.shots[saved.events[0].id].illustration].name,/山湖 · 蓝夜/);
+  assert.match(saved.scenery.assets[scene.layers.at(-1).asset].name,/松林剪影/);
+  await live.close();
+  await editor.close();
+
+  const dest=await open(second,'?editor');
+  await dest.waitForSelector('[title=项目菜单]');
+  await dest.click('[title=项目菜单]');
+  const [picker]=await Promise.all([dest.waitForFileChooser(),click(dest,'导入项目')]);
+  await picker.accept([file]);
+  await dest.waitForSelector('::-p-text(编辑二级地图场景)');
+  await dest.click('[title=项目菜单]');
+  await click(dest,'在地球仪中阅读');
+  await enter(dest);
+  await dest.waitForSelector('[data-folio] .up-rain.storm');
+  await dest.waitForSelector('.place-info img[src^="blob:"]');
 });

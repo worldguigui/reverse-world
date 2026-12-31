@@ -1,4 +1,4 @@
-import { SceneButton } from './SceneButton.jsx';
+import { SceneButton, WorldImagePicker } from './SceneButton.jsx';
 import {Places} from './Places.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -190,6 +190,7 @@ export function EventEditor({ id }) {
       <div className="insp-title">事件</div>
 
       <div className="field-label">配图（长宽比建议1:1）</div>
+      <WorldImagePicker onPick={image=>patch({image})}/>
       {draft.image ? (
         <div style={{ display: 'grid', gap: '6px' }}>
           <ItemImage src={draft.image} />
@@ -227,8 +228,10 @@ export function EventEditor({ id }) {
       </Labeled>
 
       {/* 关联与时空两段同时出现在左栏（见文件头注释），字段组抽成组件复用 */}
-      {(item.placeId || (item.lat != null && item.lng != null)) &&
-        <SceneButton project={project} eventId={item.id}/>}
+      {draft.placeId!==item.placeId || draft.lat!==item.lat || draft.lng!==item.lng
+        ? <small>地点或坐标已变更，请先保存事件，再编辑对应场景。</small>
+        : (item.placeId || (item.lat != null && item.lng != null)) &&
+          <SceneButton project={project} eventId={item.id}/>}
       <Places draft={draft} patch={patch}/>
       <RelationFields draft={draft} patch={patch} />
 

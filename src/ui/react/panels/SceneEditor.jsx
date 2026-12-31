@@ -1,9 +1,10 @@
+import { IllustrationMaker } from './IllustrationMaker.jsx';
 import { RoomEditor } from './RoomEditor.jsx';
 import { PaperMaker } from './PaperMaker.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { catalogue, sceneFields, sceneRoute, sceneWindow } from '../../../atlas/catalog.js';
-import { SceneRain, scenePan, stage } from '../../../atlas/Stage.jsx';
+import { sceneChoices, sceneFields, sceneRoute, sceneWindow } from '../../../atlas/catalog.js';
+import { SceneRain, scenePan, stage, useSceneSound } from '../../../atlas/Stage.jsx';
 import { defaultLayers, poseFor, shotFor, resolvedShot } from '../../../core/scenery.js';
 import { uid } from '../../../core/project.js';
 import './sceneEditor.css';
@@ -16,7 +17,8 @@ function Slider({label, value, min, max, step=.01, set}) {
   </label>;
 }
 
-function Preview({event, events, pan, pose, move, pick}) {
+function Preview({event, events, pan, pose, move, pick, volume}) {
+  useSceneSound(event.assets[shotFor(event).sound]?.src,event.id,volume);
   const host = useRef(null), api = useRef(null), drag = useRef(null);
   const [status,setStatus] = useState('');
   useEffect(()=>{
@@ -25,7 +27,7 @@ function Preview({event, events, pan, pose, move, pick}) {
     return ()=>api.current?.destroy();
   },[]);
   useEffect(()=>{
-    api.current?.update(event.site.id,event,[],sceneWindow(events,event),pan,sceneRoute(events,event));
+    api.current?.update(event.site.id,event,[],event.layoutOnly?[]:sceneWindow(events,event),pan,sceneRoute(events,event));
   },[event,events,pan]);
   return <div className="scene-preview">
     <div className="viewport" ref={host}>
@@ -78,7 +80,7 @@ async function readAsset(file) {
   return {name:file.name,src};
 }
 
-export default function SceneEditor({project,initial,apply,close}) {
+export default function SceneEditor({project,initial,initialSite,apply,close}) {
   const dialog = useRef(null);
   useEffect(()=>{
     const el = dialog.current;
@@ -100,10 +102,14 @@ export default function SceneEditor({project,initial,apply,close}) {
   function undo(from,to) {
     if (!from.length) return;
     to.push(world);
+    notify('');
     replace(from.pop());
   }
   const {past,future}=history.current;
-  const [id,select] = useState(initial ?? 'ev_jurk20bt');
+  const all=useMemo(()=>sceneChoices(project),[project]);
+  const [selected,choose]=useState(()=>all.find(e=>e.site.id===initialSite) ??
+    all.find(e=>e.id===(initial??'ev_jurk20bt')) ?? all[0]);
+  const select=id=>choose(all.find(e=>e.id===id));
   const [layerId,pick] = useState('cut0');
   const [room,setRoom]=useState(false);
   const [playing,play] = useState(false);
@@ -111,14 +117,13 @@ export default function SceneEditor({project,initial,apply,close}) {
   const [drag,setDrag] = useState(true);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
-  const all = useMemo(()=>catalogue({...project,scenery:null}).filter(e=>e.site?.scene),[project]);
   const sites = new Map(all.map(e=>[e.site.id,e.site.name]));
-  const siteId = (all.find(e=>e.id===id) ?? all[0])?.site.id;
+  const siteId = selected?.site.id;
   const local = useMemo(()=>all.filter(e=>e.site.id===siteId).map(e=>({
     ...e, ...sceneFields(world,e.site,e.id,e.sceneImage)
   })),[all,world,siteId]);
-  const event = local.find(e=>e.id===id) ?? local[0];
-  const route = event ? sceneRoute(local,event) : [];
+  const event = local.find(e=>e.id===selected?.id) ?? local[0];
+  const route = event && !event.layoutOnly ? sceneRoute(local,event) : [];
   const step = route.indexOf(event);
   const config = event?.scenery ?? {layers:defaultLayers,shots:{}};
   const {layers,shots} = config;
@@ -159,6 +164,7 @@ export default function SceneEditor({project,initial,apply,close}) {
     setWorld({...world,sites:{...world.sites,[siteId]:{...config,...values}}});
   }
   function camera(values) {
+    if (event.layoutOnly) return;
     patch({shots:{...shots,[event.id]:{...shot,...values}}});
   }
   function keyframe(value) {
@@ -195,14 +201,31 @@ export default function SceneEditor({project,initial,apply,close}) {
   const sources=useMemo(()=>[...project.events,...project.characters,...project.places,
     ...project.places.flatMap(p=>(p.eras??[]).map(era=>({...era,name:p.name+' '+era.year})))]
     .filter(v=>/^data:image\/(png|jpeg|webp);base64,/i.test(v.image)),[project]);
-  function saveArt(item) {
+  const [feedback,notify]=useState('');
+  function newLayer(asset,name,x=0) {
+    const item={...defaultLayers[0],cut:undefined,z:Math.min(2.8,(layers.at(-1)?.z??.66)+.06),
+      x,asset,id:uid('layer'),name};
+    pick(item.id);
+    return {layers:[...layers,item]};
+  }
+  function saveArt(item,target='asset') {
     const found=Object.keys(world.assets).find(k=>world.assets[k].src===item.src);
     const key=found||uid('art');
-    if (!found) {
+    const name=found?world.assets[key].name:item.name;
+    const assets=found?world.assets:{...world.assets,[key]:item};
+    let changes;
+    if (target==='background') changes={background:key};
+    if (target==='event') changes={shots:{...shots,[event.id]:{...shot,illustration:key,labels:false}}};
+    if (target==='layer') changes=newLayer(key,name,-1.9);
+    const sites=changes?{...world.sites,[siteId]:{...config,...changes}}:world.sites;
+    if (target==='asset' && !found) {
+      // Preserve any edits made while the browser decoded an upload.
+      replace(current=>({...current,assets:{...current.assets,[key]:item}}));
       history.current.future=[];
-      replace(w=>({...w,assets:{...w.assets,[key]:item}}));
-    }
+    } else if (changes) setWorld({...world,assets,sites});
     setAsset(key);
+    notify(({background:'已设为地点背景',event:'已设为事件插图',layer:'已添加剪纸'})[target]
+      ?? (found?'已选中已有素材':'已存入素材库'));
   }
   async function upload(file) {
     if (!file) return;
@@ -225,17 +248,17 @@ export default function SceneEditor({project,initial,apply,close}) {
     aria-label="二级地图场景"  onKeyDown={e=>e.stopPropagation()}>
     <header><strong>二级地图场景</strong>
       <button onClick={()=>{setRoom(!room);play(false);}}>{room?'地点场景':'主场景'}</button>
-      <button disabled={!past.length} onClick={()=>undo(past,future)}>撤销</button>
-      <button disabled={!future.length} onClick={()=>undo(future,past)}>重做</button>
+      <button disabled={busy || !past.length} onClick={()=>undo(past,future)}>撤销</button>
+      <button disabled={busy || !future.length} onClick={()=>undo(future,past)}>重做</button>
       <button onClick={close}>取消</button>
       <button className="apply" disabled={busy} onClick={()=>apply(world)}>应用到世界</button>
     </header>
     {room && error && <p role="alert">{error}</p>}
-    {room ? <main><RoomEditor world={world} change={setWorld} upload={upload}/></main> : !event ? <p>请先为事件指定地点或坐标，再编辑场景。</p> : <main>
-      <section className="scene-work">
-        <Preview events={local} {...{event,pan,pick}} pose={drag && pose} move={transform}/>
+    {room ? <main><RoomEditor world={world} change={setWorld} upload={upload}/></main> : !event ? <p>请先在世界概览里新建地点，或为事件指定坐标。</p> : <main>
+      <section className="scene-work" data-layout-only={!!event.layoutOnly}>
+        <Preview volume={world.main.volume} events={local} {...{event,pan,pick}} pose={drag && pose} move={transform}/>
         <div className="scene-tracks">
-          <table><tbody>{[null,...layers].map(l=><tr key={l?.id??'camera'}>
+          <table><tbody>{(event.layoutOnly ? layers : [null,...layers]).map(l=><tr key={l?.id??'camera'}>
             <th><button aria-pressed={l ? layer===l : playing} onClick={()=>{
               if (l) pick(l.id);
               else { if (!playing && !route[step+1]) select(route[0].id); play(!playing); }
@@ -251,9 +274,13 @@ export default function SceneEditor({project,initial,apply,close}) {
       </section>
       <aside>
         <label>地点<select aria-label="地点" value={siteId} onChange={e=>{
-          select(all.find(item=>item.site.id===e.target.value).id);
+          play(false); notify('');
+          choose(all.find(item=>item.site.id===e.target.value));
           pick('cut0');
         }}>{Array.from(sites,([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
+        <IllustrationMaker key={siteId} name={event.site.name} layoutOnly={event.layoutOnly} save={saveArt}/>
+        {feedback && world.assets[asset] && <small role="status">{feedback} · {world.assets[asset].name}</small>}
+        {event.layoutOnly ? <p>可先布置地点。关联事件后即可设置镜头和关键帧。</p> : <>
         <label>事件<select aria-label="事件" value={event.id} onChange={e=>select(e.target.value)}>
           {local.map(e=><option key={e.id} value={e.id}>{e.title} · {e.date}</option>)}
         </select></label>
@@ -263,6 +290,7 @@ export default function SceneEditor({project,initial,apply,close}) {
           　{step+1} / {route.length}
         </div>
         <h3>事件镜头</h3>
+        <small>这里的插图显示在绘本剪报。事件表单中的配图保留在档案正文。</small>
         <Slider label="平移" min={-4} max={4} value={pan} set={pan=>camera({pan})}/>
         <Slider label="缩放" min={.4} max={2.5} value={take.zoom??1} set={zoom=>camera({zoom})}/>
         <Slider label="时长 ms" min={0} max={6000} step={20} value={take.duration??760} set={duration=>camera({duration})}/>
@@ -281,7 +309,9 @@ export default function SceneEditor({project,initial,apply,close}) {
           <option value="">无</option><option value="storm">暴雨</option><option value="reverse">逆流暴雨</option>
         </select></label>
         {art('进入音效',shot.sound,sound=>camera({sound}),'无 · 在主场景上传音频',true)}
+        </>}
         <h3>世界素材库</h3>
+        <small>上传或点选图片，展开「制作剪纸」调整轮廓、描边和颗粒。</small>
         <input aria-label="上传素材" type="file" disabled={busy} accept="image/png,image/jpeg,image/webp,image/svg+xml"
           onChange={e=>{upload(e.target.files[0]); e.target.value='';}}/>
         {error && <p role="alert">{error}</p>}
@@ -292,7 +322,7 @@ export default function SceneEditor({project,initial,apply,close}) {
           {sources.map((row,i)=><option key={i} value={i}>{row.name||row.title}</option>)}
         </select></label>}
         <div className="scene-gallery">{Object.entries(world.assets).filter(([,a])=>!a.audio).map(([id,item])=>
-          <button key={id} title={item.name} aria-pressed={asset===id} onClick={()=>setAsset(id)}>
+          <button key={id} title={item.name} aria-pressed={asset===id} onClick={()=>{setAsset(id);notify('');}}>
             <img alt={item.name} src={item.src} loading="lazy"/>
           </button>)}</div>
         {world.assets[asset] && <>
@@ -301,7 +331,8 @@ export default function SceneEditor({project,initial,apply,close}) {
         </>}
         {art('地点背景',config.background,background=>patch({background}),'内置分层背景')}
         {art('地点插图',config.illustration,illustration=>patch({illustration}),'沿用原插图')}
-        {art('事件插图',shot.illustration,illustration=>camera({illustration}),'沿用地点')}
+        {take.labels && <small>当前剪报只显示标题。将剪报改为「显示插图」可查看地点插图。</small>}
+        {!event.layoutOnly && art('事件插图',shot.illustration,illustration=>camera({illustration,labels:false}),'沿用地点')}
         <h3>剪纸图层 · 从远到近</h3>
         <label>借用布局<select value="" onChange={e=>{
           const source=world.sites[e.target.value];
@@ -318,11 +349,8 @@ export default function SceneEditor({project,initial,apply,close}) {
             <option key={key} value={key}>{name}</option>)}
         </select></label>
         {art('新图层',asset,setAsset,'选择素材')}
-        <button disabled={!world.assets[asset]} onClick={()=>{
-          const item = {...defaultLayers[0],cut:undefined,z:Math.min(2.8,(layers.at(-1)?.z??.66)+.06),asset,id:uid('layer'),name:world.assets[asset].name};
-          patch({layers:[...layers,item]});
-          pick(item.id);
-        }}>＋ 添加剪纸</button>
+        <button disabled={!world.assets[asset]}
+          onClick={()=>patch(newLayer(asset,world.assets[asset].name))}>＋ 添加剪纸</button>
         <label>当前层<select aria-label="当前层" value={layer?.id} onChange={e=>pick(e.target.value)}>
           {layers.map((l,i)=><option key={l.id} value={l.id}>{i+1} · {l.name}{poseFor(l,take).hidden?'（隐藏）':''}</option>)}
         </select></label>
@@ -337,12 +365,14 @@ export default function SceneEditor({project,initial,apply,close}) {
             <button disabled={index===layers.length-1 || layers[index+1]?.locked} onClick={()=>reorder(1)}>前移</button>
             {(layer.asset || layers.filter(l=>l.cut===layer.cut).length>1) && <button onClick={removeLayer}>移除</button>}
           </div>
+          {!event.layoutOnly && <>
           <label><input type="checkbox" checked={keyed} onChange={()=>keyframe(keyed?null:pose)}/>本事件关键帧</label>
           {keyed && <Slider label="本层 ms" min={0} max={6000} step={20}
             value={pose.ms??take.duration??760} set={ms=>transform({ms})}/>}
           <label><input type="checkbox" checked={!!layer.interpolate}
             onChange={()=>changeLayer({interpolate:!layer.interpolate})}/>自动补间空白事件</label>
           <small>{interpolated?'当前为补间姿态，修改将记录本事件关键帧':keyed?'仅修改当前事件，取消勾选即删除关键帧':'修改地点默认值，已有关键帧的事件保持不变'}</small>
+          </>}
           <label><input type="checkbox" checked={drag} onChange={()=>setDrag(!drag)}/>拖动图层</label>
           <label><input type="checkbox" checked={!pose.hidden} onChange={()=>transform({hidden:!pose.hidden})}/>显示图层</label>
           <Slider label="水平" min={-8} max={8} value={pose.x} set={x=>transform({x})}/>

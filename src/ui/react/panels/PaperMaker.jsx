@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { prints } from '../../../core/prints.js';
 import { printAsset } from '../../../atlas/prints.js';
 
 function render(canvas,image,options,points) {
@@ -65,7 +66,7 @@ export function PaperMaker({asset,item,save}) {
   const [image,setImage]=useState(null);
   const [options,set]=useState({mode:'原透明通道',border:4,wear:9,grain:16,tone:25,
     shadow:0,crop:0,paper:'#f5ddad',red:'#9a3426',ink:'#252526',seed:1966});
-  const generator=asset.startsWith('print_')?asset.slice(6):null;
+  const generator=asset.startsWith('print_') && Object.hasOwn(prints,asset.slice(6))?asset.slice(6):null;
   useEffect(()=>{
     let live=true;
     const img=new Image();
@@ -83,6 +84,8 @@ export function PaperMaker({asset,item,save}) {
       value={options[key]} onChange={e=>set({...options,[key]:max?+e.target.value:e.target.value})}/>
       {max && options[key]}</label>;
   }
+  const disabled=!image || (options.mode==='手绘轮廓' && points.length<3);
+  const finish=target=>save({name:item.name+' · 剪纸',src:ref.current.toDataURL()},target);
   return <details className="paper-maker">
     <summary>制作剪纸 · {item.name}</summary>
     <canvas ref={ref} onClick={e=>{
@@ -103,7 +106,9 @@ export function PaperMaker({asset,item,save}) {
     {options.mode==='撕纸' && prop('wear','撕裂',30)}
     {prop('border','描边',25)}{prop('paper','纸色')}{prop('tone','复古',100)}
     {prop('grain','颗粒',90)}{prop('shadow','阴影',24)}
-    <button disabled={!image || (options.mode==='手绘轮廓' && points.length<3)}
-      onClick={()=>save({name:item.name+' · 剪纸',src:ref.current.toDataURL()})}>保存为新素材</button>
+    <div className="art-actions">
+      <button disabled={disabled} onClick={()=>finish('asset')}>保存为新素材</button>
+      <button disabled={disabled} onClick={()=>finish('layer')}>保存并添加到场景</button>
+    </div>
   </details>;
 }

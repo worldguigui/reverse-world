@@ -3,7 +3,7 @@ import { useStore } from '../../../store/index.js';
 
 const SceneEditor = lazy(() => import('./SceneEditor.jsx'));
 
-export function SceneButton({project, eventId}) {
+export function SceneButton({project, eventId, siteId}) {
   const [editing,setEditing] = useState(false);
   const updateProject = useStore(s=>s.updateProject);
   const close = ()=>setEditing(false);
@@ -13,8 +13,21 @@ export function SceneButton({project, eventId}) {
       编辑二级地图场景
     </button>
     {editing && <Suspense fallback={<span>正在加载场景…</span>}>
-      <SceneEditor project={project} initial={eventId} close={close}
+      <SceneEditor project={project} initial={eventId} initialSite={siteId} close={close}
         apply={scenery=>{updateProject({scenery}); close();}}/>
     </Suspense>}
   </>;
+}
+
+// Original illustrations stay independent of the scene's event-specific clippings.
+// The portable archive deduplicates the shared data URL.
+export function WorldImagePicker({onPick}) {
+  const assets=useStore(s=>s.project?.scenery?.assets);
+  const images=Object.values(assets??{}).filter(a=>a.src.startsWith('data:image/'));
+  if (!images.length) return null;
+  return <select className="inp" value="" aria-label="从世界素材库选择配图"
+    onChange={e=>onPick(images[e.target.value].src)}>
+    <option disabled value="">从世界素材库选择配图</option>
+    {images.map((item,index)=><option key={index} value={index}>{item.name}</option>)}
+  </select>;
 }

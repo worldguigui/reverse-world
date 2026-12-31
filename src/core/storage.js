@@ -164,6 +164,12 @@ export async function saveNow(project) {
   if (writesBlocked) return false;
   try {
     await idbPut(KEY, snapshot(project));
+    // Only notify after commit. Readers pull the atomic snapshot, never raw form drafts.
+    try {
+      const channel = new BroadcastChannel('atlas-world-saved');
+      channel.postMessage('saved');
+      channel.close();
+    } catch { /* Older browsers still read the latest snapshot at startup. */ }
     return true;
   } catch (err) {
     console.warn('[storage] 保存失败：', err);

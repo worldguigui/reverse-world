@@ -42,28 +42,58 @@ export async function start(root, query) {
     project = normalizeProject(await res.json());
   }
   if (!project.scenery.main.intro) root.dataset.skipIntro='true';
-  const editor = '?editor&from=atlas';
-  const app = createRoot(root);
-  if (!project.events.length) {
-    app.render(
-      <main>
-        <Stage scenery={project.scenery}
-          event={{}}
-          places={new Map()}
-          region={false}
-          raster={project.rasterMaps.find((m) => m.id === project.baseRasterId)}
-        />
-        <Panel className="record" material="paper" title={project.name || '当前世界'}>
-          <Typography>这个世界还没有事件。可在编辑器里添加事件或载入工坊作品。</Typography>
-          <Link href={editor}>打开编辑器 ↗</Link>
-        </Panel>
-      </main>,
-    );
-    return;
-  }
-  app.render(
-    <Reader project={project} publication={publication} local={local} initial={query.get('event')} />,
+  createRoot(root).render(
+    <SharedWorld initialProject={project} publication={publication} local={local} initial={query.get('event')} />,
   );
+}
+
+function releaseImages(project) {
+  for (const item of Object.values(project.scenery.assets)) {
+    if (item.src.startsWith('blob:')) URL.revokeObjectURL(item.src);
+  }
+}
+
+// An opened local reader follows saves from the editor on the same origin.
+// Published books are isolated from this channel.
+function SharedWorld({ initialProject, publication, local, initial }) {
+  const [project,setProject]=useState(initialProject);
+  useEffect(()=>{
+    if (publication || !window.BroadcastChannel) return;
+    const channel=new BroadcastChannel('atlas-world-saved');
+    let revision=0;
+    channel.onmessage=async ()=>{
+      const ticket=++revision;
+      try {
+        const next=await previewStoredProject();
+        if (!next) return;
+        if (ticket!==revision) return releaseImages(next);
+        setProject(previous=>{
+          // Editing a caption must not force Three.js to reconstruct the globe.
+          next.rasterMaps=next.rasterMaps.map(map=>{
+            const old=previous.rasterMaps.find(m=>m.id===map.id);
+            return old && old.dataUrl===map.dataUrl && old.maskDataUrl===map.maskDataUrl &&
+              old.w===map.w && old.h===map.h && old.name===map.name ? old : map;
+          });
+          return next;
+        });
+      } catch (err) {
+        console.warn('读取更新失败，保留当前世界',err);
+      }
+    };
+    return ()=>{ revision++; channel.close(); };
+  },[publication]);
+  useEffect(()=>()=>releaseImages(project),[project]);
+  if (!project.events.length) return (
+    <main>
+      <Stage scenery={project.scenery} event={{}} places={new Map()} region={false}
+        raster={project.rasterMaps.find(m=>m.id===project.baseRasterId)}/>
+      <Panel className="record" material="paper" title={project.name || '当前世界'}>
+        <Typography>这个世界还没有事件。可在编辑器里添加事件或载入工坊作品。</Typography>
+        <Link href={publication?'./':'?editor&from=atlas'}>{publication?'返回本机':'打开编辑器 ↗'}</Link>
+      </Panel>
+    </main>
+  );
+  return <Reader project={project} publication={publication} local={local || project!==initialProject} initial={initial}/>;
 }
 
 function Directory({ project, all, page, close, filter, choose }) {
@@ -211,16 +241,28 @@ function Archive({ enter,event: e, filter, onRead, region }) {
 }
 
 function Reader({ project, publication, local, initial }) {
-  const [all,refresh]=useState(()=>catalogue(project));
+  const [revision,refresh]=useState(0);
+  const all=useMemo(()=>catalogue(project),[project,revision]);
   const [sceneError,setSceneError]=useState('');
   const first =
     all.find((e) => e.id === initial) || all.find((e) => e.id === project.groups[0]?.eventIds[0]) || all[0];
   const raster = project.rasterMaps.find((m) => m.id === project.baseRasterId);
-  const [state, set] = useState({ id: first.id, region: false, filter: null });
+  const [selection, set] = useState({ id: first.id, region: false, filter: null });
+  const selected=all.find(e=>e.id===selection.id);
+  const group=selection.filter && selected?.[selection.filter.field].find(g=>g.id===selection.filter.id);
+  const state = {
+    id:selected?.id ?? first.id,
+    region:selection.region && !!selected?.site?.scene,
+    filter:group ? {...selection.filter,name:group.name} : null
+  };
+  useEffect(()=>{
+    if (selection.id!==state.id || selection.region!==state.region || selection.filter?.id!==state.filter?.id)
+      set(state);
+  },[all,selection]);
   const [read, setRead] = useState(false),
     [page, setPage] = useState(null),
     [playing, play] = useState(false);
-  const events = useMemo(() => sliceBy(all, state.filter), [all, state.filter]);
+  const events = useMemo(() => sliceBy(all, group ? selection.filter : null), [all, group, selection.filter]);
   const index = events.findIndex((e) => e.id === state.id),
     event = events[index];
   useEffect(()=>{
@@ -229,7 +271,7 @@ function Reader({ project, publication, local, initial }) {
     const loading=publication.loadSite(event.site.id);
     setSceneError('');
     loading?.then(()=>{
-      if (active) refresh(catalogue(project));
+      if (active) refresh(n=>n+1);
     }).catch(error=>{if(active)setSceneError(error.message);});
     return ()=>{active=false;};
   },[state.region,event.site?.id,publication,project]);

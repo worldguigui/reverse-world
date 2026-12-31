@@ -458,7 +458,7 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
       slot.hinge.rotation.y = -position * .18;
       slot.print.rotation.z = -position * .055;
       slot.target = active ? 1 : 0;
-      if(labelsOnly && !item.sceneImage){
+      if(labelsOnly){
         slot.ctx.clearRect(0,0,540,330);
         slot.hinge.position.setY(.39).setZ(1.5);
         slot.ctx.fillStyle=active?'#792d22':'#f1deb5';

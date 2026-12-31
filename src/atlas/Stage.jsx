@@ -133,9 +133,8 @@ export function stage(host, setStatus, raster, raw, preview = false) {
     const book = city;
     if (!book) return;
     const ticket = ++generation;
-    const hasArt = clips.some(item=>item.sceneImage);
     const take = !!takeSettings.labels;
-    const images = take && !hasArt ? [] : await Promise.all(clips.map(async item => {
+    const images = take ? [] : await Promise.all(clips.map(async item => {
       const source=item.sceneImage||item.image;
       if (!source?.startsWith('data:image/') && !source?.startsWith('blob:') && !source?.startsWith('./atlas/prints/') && !source?.startsWith('./books/')) return null;
       const image = new Image();
@@ -161,7 +160,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       el.hidden = !visible || !slot || slot.hinge.scale.y < .4;
       if (el.hidden) continue;
       const {matrixWorld} = slot.print;
-      const river=host.classList.contains('river-scene') && !clips.find(item=>item.id===slot.id)?.sceneImage;
+      const river=host.classList.contains('river-scene');
       const center = new T.Vector3(0, river?-.625:0,0).applyMatrix4(matrixWorld);
       const horizontal = new T.Vector3(river?2.18:2.58, river?-.625:0, 0).applyMatrix4(matrixWorld).sub(center);
       const vertical = new T.Vector3(0, river?-.97:-1.58, 0).applyMatrix4(matrixWorld).sub(center);
@@ -438,7 +437,13 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       startTime = performance.now();
       instant = motion.matches || next !== region || selected === event.id;
       milliseconds = instant ? 0 : takeSettings.duration ?? 760;
-      const key = JSON.stringify([config?.background,config?.layers.map(l=>[l.id,l.asset])]);
+      // A fresh IndexedDB snapshot may replace the image behind the same asset ID.
+      const sourceKey = id => {
+        const src = event.assets?.[id]?.src;
+        return src?.startsWith('blob:') ? src : id;
+      };
+      const key = JSON.stringify([event.site?.name,event.site?.en,event.site?.plate,
+        sourceKey(config?.background),config?.layers.map(l=>[l.id,l.cut,sourceKey(l.asset)])]);
       if (next !== region || motion.matches) framing = aim;
       const changed = lastLabels !== takeSettings.labels || selected !== event.id || clips.length !== neighbourhood.length ||
         clips.some((item,i) => {
@@ -606,14 +611,7 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
   const route = city ? sceneRoute(events,event,groupId) : [];
   const step = route.indexOf(event);
   const take = city ? shotFor(event) : null;
-  useEffect(()=>{
-    const src=assets[take?.sound]?.src;
-    if (!src) return;
-    const clip=new Audio(src);
-    clip.volume=main.volume;
-    clip.play().catch(()=>{});
-    return ()=>{clip.pause();clip.removeAttribute('src');};
-  },[city,event.id,take?.sound,assets,main.volume]);
+  useSceneSound(assets[take?.sound]?.src,event.id,main.volume);
   const shot = scenePan(route,event);
   const neighbours = city ? sceneWindow(events, event, groupId) : [];
   useEffect(() => {
@@ -772,4 +770,14 @@ export function SceneRain({weather}) {
 export function scenePan(route,event) {
   return shotFor(event).pan ?? (route.length < 2 ? 0 :
     -Math.cos(Math.PI * route.indexOf(event) / Math.min(5,route.length-1)));
+}
+
+export function useSceneSound(src,eventId,volume) {
+  useEffect(()=>{
+    if (!src) return;
+    const clip=new Audio(src);
+    clip.volume=volume;
+    clip.play().catch(()=>{});
+    return ()=>{clip.pause();clip.removeAttribute('src');};
+  },[src,eventId,volume]);
 }

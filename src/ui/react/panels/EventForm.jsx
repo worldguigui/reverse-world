@@ -1,3 +1,4 @@
+import { WorldImagePicker } from './SceneButton.jsx';
 import {Places} from './Places.jsx';
 import { useEffect, useRef } from 'react';
 import { useStore } from '../../../store/index.js';
@@ -103,6 +104,7 @@ export function EventForm() {
       >
         {draft.image ? '已选配图（再点可更换）' : '配图（长宽比建议1:1）'}
       </button>
+      <WorldImagePicker onPick={image=>saveDraft({image})}/>
       {draft.image && (
         <div style={{ display: 'grid', gap: '6px' }}>
           <ItemImage src={draft.image} />

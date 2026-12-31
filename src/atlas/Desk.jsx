@@ -11,15 +11,19 @@ export function Desk({ region, site, context, main, assets }) {
   };
   const audio = useRef(null);
   const [state, set] = useState('idle');
-  useEffect(() => () => {
-    audio.current?.dispose();
-    audio.current = null;
-  }, []);
+  const track=assets[main.music]?.src;
+  useEffect(() => {
+    set('idle');
+    return ()=>{
+      audio.current?.dispose();
+      audio.current=null;
+    };
+  }, [track,main.player,main.volume]);
   async function press() {
     const pause = state === 'playing';
     set('loading');
     try {
-      const player = audio.current ??= createRecord(assets[main.music]?.src,main.volume);
+      const player = audio.current ??= createRecord(track,main.volume);
       if (pause) await player.pause();
       else await player.play();
       if (audio.current === player) set(pause ? 'idle' : 'playing');

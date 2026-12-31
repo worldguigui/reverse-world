@@ -112,6 +112,27 @@ export function siteFor(e) {
   };
 }
 
+export function placeSite(root,lat=root.lat,lng=root.lng) {
+  return {id:'place:'+root.id,name:root.name,en:root.en||'',country:'',
+    lat,lng,scene:true,plate:siteFor(root)?.id};
+}
+
+// A place can have a layout before its first event. These records only exist
+// in the authoring view and cannot create timeline or camera entries.
+export function sceneChoices(project) {
+  const events=catalogue({...project,scenery:null}).filter(e=>e.site?.scene);
+  const existing=new Set(events.map(e=>e.site.id));
+  for (const place of project.places) {
+    if (place.parentId) continue;
+    const site=placeSite(place);
+    if (!existing.has(site.id)) events.push({
+      id:null, layoutOnly:true, place, site, title:place.name, groups:[],
+      sceneImage:place.image, image:place.image, index:0
+    });
+  }
+  return events;
+}
+
 // Preview can reuse the dated catalogue while the user drags a layer.
 export function sceneFields(world, site, id, fallback) {
   const scenery = world?.sites?.[site?.id];
@@ -134,11 +155,7 @@ export function catalogue(project) {
     const path=ancestry(project.places,e.placeId);
     const root=path[0], place=path.at(-1);
     const point=pointOf(path);
-    const site=root ? {
-      id:'place:'+root.id,name:root.name,en:root.en||'',country:'',
-      lat:e.lat??point.lat,lng:e.lng??point.lng,scene:true,
-      plate:siteFor(root)?.id
-    } : siteFor(e);
+    const site=root ? placeSite(root,e.lat??point.lat,e.lng??point.lng) : siteFor(e);
     const {scenery,assets,sceneImage} = sceneFields(project.scenery,site,e.id,placeImage(path,timeYear(e.from)));
     const location=path.map(p=>p.name).join(' / ');
     const groups = chapters.get(e.id) ?? [];

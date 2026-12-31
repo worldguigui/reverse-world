@@ -1,3 +1,4 @@
+import { SceneButton, WorldImagePicker } from './SceneButton.jsx';
 import { useState } from 'react';
 import { useStore } from '../../../store/index.js';
 import { uid } from '../../../core/project.js';
@@ -111,6 +112,10 @@ export function Places({ draft, patch }) {
           </option>
         ))}
       </select>
+      {!draft && !form && <>
+        <SceneButton project={project} siteId={current?'place:'+path(current)[0].id:undefined}/>
+        {current?.parentId && <small>同一绘本共用「{path(current)[0].name}」的场景布局。</small>}
+      </>}
       {draft && current && (
         <label>
           <input
@@ -230,6 +235,7 @@ export function Places({ draft, patch }) {
             默认场景图片
             <input type="file" accept="image/*" style={{ width: '100%' }} onChange={upload()} />
           </label>
+          <WorldImagePicker onPick={image=>change({image})}/>
           {form.image && (
             <button className="btn" type="button" onClick={() => change({ image: null })}>
               移除默认图片
