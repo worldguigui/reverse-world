@@ -130,10 +130,10 @@ export function stage(host, setStatus, raster, raw, preview = false) {
     if (!book) return;
     const ticket = ++generation;
     const hasArt = clips.some(item=>item.sceneImage);
-    const take = region==='london' && Number.isFinite(takeSettings.boat) && (!hasArt || !!config);
+    const take = !!takeSettings.labels;
     const images = take && !hasArt ? [] : await Promise.all(clips.map(async item => {
       const source=item.sceneImage||item.image;
-      if (!source?.startsWith('data:image/')) return null;
+      if (!source?.startsWith('data:image/') && !source?.startsWith('./atlas/prints/')) return null;
       const image = new Image();
       image.src = source;
       try { await image.decode(); return image; } catch { return null; }
@@ -420,6 +420,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
     update(next, event, marks, neighbourhood, shot) {
       aim = shot;
       config = event?.scenery;
+      const lastLabels = takeSettings.labels;
       takeSettings = shotFor(event);
       frameZoom = takeSettings.zoom ?? 1;
       startPan = framing;
@@ -428,7 +429,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       milliseconds = motion.matches || next !== region || selected === event.id ? 0 : takeSettings.duration ?? 760;
       const key = JSON.stringify([config?.background,config?.layers.map(l=>[l.id,l.asset])]);
       if (next !== region || motion.matches) framing = aim;
-      const changed = selected !== event.id || clips.length !== neighbourhood.length ||
+      const changed = lastLabels !== takeSettings.labels || selected !== event.id || clips.length !== neighbourhood.length ||
         clips.some((item,i) => {
           const other = neighbourhood[i];
           return item.id !== other.id || item.sceneImage !== other.sceneImage ||

@@ -497,7 +497,7 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
     el.dispatchEvent(new Event('input',{bubbles:true}));
   });
   await (await page.$(control('上传素材'))).uploadFile('public/atlas/folio-0.png');
-  await page.waitForSelector('.scene-editor [aria-label="新图层"] option:nth-child(2)');
+  await page.waitForSelector('.scene-editor [aria-label="新图层"] option:nth-child(6)');
   await page.evaluate(()=>Array.from(document.querySelectorAll('.scene-editor button'))
     .find(b=>b.textContent.includes('添加剪纸')).click());
   await page.click('.scene-editor input[type=checkbox]');
@@ -517,7 +517,7 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
     const project=await new Promise(resolve=>{req.onsuccess=()=>resolve(req.result);});
     const config=project?.scenery?.sites.london;
     const shot=config?.shots.ev_jurk20bt;
-    return shot?.pan===2 && shot.frames[config.layers[3].id].x>0;
+    return shot?.pan===2 && shot.frames[config.layers.at(-1).id].x>0;
   });
   await page.goto(url+'?event=ev_jurk20bt');
   await skipOpening(page);

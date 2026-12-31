@@ -1,5 +1,5 @@
 import { defaultLayers, poseFor } from '../core/scenery.js';
-import { thames } from './thames.js';
+import { library } from '../core/prints.js';
 import * as T from 'three';
 
 // Atlas cells are arranged in two columns, three rows per sheet.
@@ -350,14 +350,14 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
   const turn = bindPages(root, mesh, site, seed, plate);
   mesh(root,new T.BoxGeometry(.22,.025,1.06),0x832429,0,.155,2.17);
 
-  const cuts = cutLayers(plate, seed, site.id === 'london');
+  const cuts = cutLayers(plate, seed, (site.plate ?? site.id) === 'london');
   const layers = settings.map((layer, i) => {
     const image = layer.asset ? images.get(layer.asset) : cuts[layer.cut];
-    const depth = settings.length < 4 ? i : i*2/(settings.length-1);
+    const depth = Math.min(2,i);
     const hinge = new T.Group();
     root.add(hinge);
     hinge.position.set(0,.17, -1.06 + depth*.86);
-    const h = layer.asset ? 2 : 4.58;
+    const h = layer.asset ? library[layer.asset]?.height ?? 2 : 4.58;
     // The front strips overlap in projection, with space between the paper leaves.
     const leaf = mesh(hinge,new T.PlaneGeometry(layer.asset && image ? h*image.width/image.height : 7.57,h),
       0xffffff,0,layer.asset ? h/2 : h/2-.72+layer.cut*.26,0,image);
@@ -367,16 +367,18 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
     return {hinge, leaf, depth, base:leaf.position.y, missing:!image};
   });
   root.userData.pose = (config, shot, progress) => {
-    boat = shot.boat;
+
     layers.forEach((part,i) => {
       const {leaf,base} = part;
-      const to = poseFor(config?.layers[i] ?? settings[i],shot);
+      const to = {z:-1.06+part.depth*.86,...poseFor(config?.layers[i] ?? settings[i],shot)};
       if (part.shot !== shot) {
         part.shot = shot;
         part.from = part.current ?? to;
       }
       const mix = key => T.MathUtils.lerp(part.from[key],to[key],progress);
-      part.current = {x:mix('x'),y:mix('y'),angle:mix('angle'),scale:mix('scale')};
+      part.current = {z:mix('z'),x:mix('x'),y:mix('y'),angle:mix('angle'),scale:mix('scale')};
+      part.hinge.position.z = part.current.z;
+      leaf.userData.layer = settings[i].id;
       leaf.position.set(part.current.x,base+part.current.y,0);
       leaf.rotation.z = T.MathUtils.degToRad(part.current.angle);
       leaf.scale.setScalar(part.current.scale);
@@ -384,8 +386,7 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
     });
   };
   // Keep the city and its camera in place when leafing through a chapter.
-  const river = site.id === 'london' ? thames(root,mesh) : null;
-  let riverActive = false, boat;
+  let labelsOnly = false;
   const scenes = Array.from({length: 3}, () => {
     const hinge = new T.Group();
     root.add(hinge);
@@ -398,7 +399,7 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
   });
   root.userData.scenes = scenes;
   root.userData.display = (items, selected, images, take) => {
-    riverActive = !!river && take;
+    labelsOnly = take;
     const previous = new Map(scenes.filter(s => s.id).map(s =>
       [s.id, { x: s.hinge.position.x, lift: s.lift }]));
     // Reserve the requested slot for the current location first. Adjacent
@@ -426,7 +427,7 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
       slot.hinge.rotation.y = -position * .18;
       slot.print.rotation.z = -position * .055;
       slot.target = active ? 1 : 0;
-      if(riverActive && !item.sceneImage){
+      if(labelsOnly && !item.sceneImage){
         slot.ctx.clearRect(0,0,540,330);
         slot.hinge.position.setY(.39).setZ(1.5);
         slot.ctx.fillStyle=active?'#792d22':'#f1deb5';
@@ -443,7 +444,7 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
     turn(T.MathUtils.smoothstep(flip, .34, 1));
     const fold = T.MathUtils.smoothstep(flip, 0, .34);
     t *= 1 - fold;
-    let moving = river?.(T.MathUtils.smoothstep(t,.28,.91),riverActive ? boat : undefined,speed) ?? false;
+    let moving = false;
     for (const slot of scenes) {
       const { hinge } = slot;
       hinge.visible = !!slot.id && fold < 1;
@@ -453,7 +454,7 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
       hinge.position.x += (slot.x - hinge.position.x) * speed;
       slot.arrival += (1 - slot.arrival) * speed;
       if (Math.abs(slot.x - hinge.position.x) > .002 || slot.arrival < .998) moving = true;
-      const size = riverActive ? 1 : .84 + slot.lift * .25;
+      const size = labelsOnly ? 1 : .84 + slot.lift * .25;
       const progress = T.MathUtils.smoothstep(t, .35, 1);
       hinge.rotation.x = (1-progress)*1.53 + .065;
       hinge.scale.set(size, size * progress * slot.arrival * (1 - fold), size);

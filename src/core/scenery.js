@@ -1,3 +1,4 @@
+import { library } from './prints.js';
 // Defaults for the six Thames scenes. Boat positions are book coordinates.
 export const londonShots = {
   ev_jurk20bt: {boat:-1.94,pan:-1,zoom:.96},
@@ -12,9 +13,32 @@ export const defaultLayers = ['远景','中景','近景'].map((name,cut)=>({
   id:'cut'+cut, name, cut, x:0, y:0, scale:1, angle:0, hidden:false
 }));
 
+// Upgrade old six-shot files once. Deleted objects must stay deleted on reload.
+export function migrateScenes(project) {
+  const world = project.scenery;
+  if (world.sites.london?.version === 2 || !project.events.some(e=>Object.hasOwn(londonShots,e.id))) return;
+  const site = world.sites.london ?? {layers:defaultLayers.map(l=>({...l})),shots:{}};
+  site.version = 2;
+  for (const [kind,x,z] of [['river',0,.96],['boat',-1.94,1.16],['phone',2.85,1.38],['lamp',2.30,1.39]]) {
+    const asset = 'print_'+kind;
+    const id = 'original_'+kind;
+    site.layers.push({id,asset,name:library[asset].name,x,y:.17,z,scale:1,angle:0,hidden:true});
+    for (const [key,defaults] of Object.entries(londonShots)) {
+      const shot = site.shots[key] ??= {};
+      shot.frames ??= {};
+      shot.frames[id] = {x:kind==='boat' ? shot.boat ?? defaults.boat : x,y:.17,z,scale:1,angle:0,hidden:false};
+    }
+  }
+  for (const [id,{boat,...defaults}] of Object.entries(londonShots)) {
+    const shot = site.shots[id];
+    delete shot.boat;
+    site.shots[id] = {labels:true,...defaults,...shot};
+  }
+  world.sites.london = normalizeScenery({...world,sites:{london:site}}).sites.london;
+}
+
 export function shotFor(event) {
-  const defaults = event.site?.id === 'london' ? londonShots[event.id] : null;
-  return {...defaults, ...event.scenery?.shots?.[event.id]};
+  return event.scenery?.shots?.[event.id] ?? {};
 }
 
 export function poseFor(layer, shot) {
@@ -24,13 +48,14 @@ export function poseFor(layer, shot) {
 // Only embedded bitmap assets may be referenced by imported scenes.
 export function normalizeScenery(raw = {}) {
   const record = value => Object.entries(value && typeof value === 'object' ? value : {});
-  const assets = Object.fromEntries(record(raw?.assets).filter(([,a]) =>
+  const assets = {...library,...Object.fromEntries(record(raw?.assets).filter(([,a]) =>
     typeof a?.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/i.test(a.src)
-  ).map(([id,a])=>[id,{name:String(a.name || id),src:a.src}]));
+  ).map(([id,a])=>[id,{name:String(a.name || id),src:a.src}]))};
   const ref = id => typeof id === 'string' && Object.hasOwn(assets,id) ? id : '';
   const num = (v,min,max,fallback) => Number.isFinite(v) ? Math.max(min,Math.min(max,v)) : fallback;
   const pose = v => ({
     x:num(v.x,-8,8,0), y:num(v.y,-5,5,0), scale:num(v.scale,.05,4,1),
+    ...(Number.isFinite(v.z) && {z:num(v.z,-3,3)}),
     angle:num(v.angle,-180,180,0), hidden:v.hidden===true
   });
   const sites = {};
@@ -43,13 +68,14 @@ export function normalizeScenery(raw = {}) {
       const asset = ref(layer.asset);
       if (!asset && ![0,1,2].includes(layer.cut)) continue;
       ids.add(layer.id);
-      layers.push({id:layer.id,name:String(layer.name || layer.id),...pose(layer),
+      layers.push({id:layer.id,locked:!!layer.locked,name:String(layer.name || layer.id),...pose(layer),
         ...(asset ? {asset} : {cut:layer.cut})});
     }
     const shots = Object.fromEntries(record(site.shots).filter(([,v])=>v).map(([id,v])=>{
       const frames = Object.fromEntries(record(v.frames).filter(([k,f])=>ids.has(k)&&f)
         .map(([k,f])=>[k,pose(f)]));
       return [id,{
+        ...(typeof v.labels==="boolean" && {labels:v.labels}),
         ...(Number.isFinite(v.boat) && {boat:num(v.boat,-3,3)}),
         ...(Number.isFinite(v.pan) && {pan:num(v.pan,-4,4)}),
         ...(Number.isFinite(v.zoom) && {zoom:num(v.zoom,.4,2.5)}),
@@ -58,7 +84,7 @@ export function normalizeScenery(raw = {}) {
         illustration:ref(v.illustration), frames
       }];
     }));
-    sites[key]={background:ref(site.background),illustration:ref(site.illustration),layers,shots};
+    sites[key]={version:site.version===2?2:1,background:ref(site.background),illustration:ref(site.illustration),layers,shots};
   }
   return {assets,sites};
 }

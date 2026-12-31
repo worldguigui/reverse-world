@@ -215,10 +215,10 @@ test('场景随世界文件往返，素材跨地点复用，关键帧按事件�
   const other = rows.find(e=>e.site?.id==='chicago');
   assert.equal(first.assets[first.scenery.background].src,other.sceneImage);
   assert.equal(other.sceneImage,src);
-  assert.deepEqual(shotFor(first),{...shot,illustration:''});
+  assert.equal(shotFor(first).frames.original_boat.x,.3);
   assert.equal(poseFor(first.scenery.layers[0],shotFor(first)).x,2);
   assert.equal(poseFor(second.scenery.layers[0],shotFor(second)).x,0);
-  assert.equal(shotFor(second).boat,-1.34);
+  assert.equal(shotFor(second).frames.original_boat.x,-1.34);
   assert.deepEqual(rows.map(e=>e.site),events.map(e=>e.site));
   assert.deepEqual(result.scenery,normalizeProject(result).scenery);
 });

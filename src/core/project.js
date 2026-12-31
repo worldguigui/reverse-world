@@ -1,4 +1,4 @@
-import { normalizeScenery } from './scenery.js';
+import { migrateScenes, normalizeScenery } from './scenery.js';
 import {validatePlaces,syncPlace} from './places.js';
 /**
  * 世界观数据模型：项目 = 一张脸（舞台）+ 一批内容（事件 / 路线 / 区域）。
@@ -248,6 +248,7 @@ export function normalizeProject(raw) {
     }
     return { id: g.id, name: needString(g.name, `${what}.name`), eventIds };
   });
+  migrateScenes(p);
   return p;
 }
 

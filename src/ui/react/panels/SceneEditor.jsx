@@ -101,8 +101,8 @@ export default function SceneEditor({project,initial,apply,close}) {
   function keyframe(value) {
     const frames = {...shot.frames};
     if (value) {
-      const {x,y,scale,angle,hidden} = value;
-      frames[layer.id] = {x,y,scale,angle,hidden};
+      const {x,y,z,scale,angle,hidden} = value;
+      frames[layer.id] = {x,y,z,scale,angle,hidden};
     } else delete frames[layer.id];
     camera({frames});
   }
@@ -112,8 +112,12 @@ export default function SceneEditor({project,initial,apply,close}) {
   }
   function reorder(offset) {
     const next = layers.slice();
+    const other = layers[index+offset];
+    const depth = i=>layers[i].z ?? -1.06+Math.min(i,2)*.86;
+    const moved = {...layer,z:depth(index+offset)};
+    next[index+offset] = {...other,z:depth(index)};
     next.splice(index,1);
-    next.splice(index+offset,0,layer);
+    next.splice(index+offset,0,moved);
     patch({layers:next});
   }
   async function upload(file) {
@@ -160,8 +164,10 @@ export default function SceneEditor({project,initial,apply,close}) {
         <Slider label="平移" min={-4} max={4} value={pan} set={pan=>camera({pan})}/>
         <Slider label="缩放" min={.4} max={2.5} value={take.zoom??1} set={zoom=>camera({zoom})}/>
         <Slider label="时长 ms" min={0} max={6000} step={20} value={take.duration??760} set={duration=>camera({duration})}/>
-        {siteId==='london' && take.boat != null &&
-          <Slider label="船位" min={-3} max={3} value={take.boat} set={boat=>camera({boat})}/>}
+        <label>剪报<select aria-label="剪报" value={take.labels?'labels':'full'}
+          onChange={e=>camera({labels:e.target.value==='labels'})}>
+          <option value="labels">只显示标题</option><option value="full">显示插图</option>
+        </select></label>
         <label>天气<select aria-label="天气" value={take.weather||''} onChange={e=>camera({weather:e.target.value})}>
           <option value="">无</option><option value="storm">暴雨</option><option value="reverse">逆流暴雨</option>
         </select></label>
@@ -175,7 +181,7 @@ export default function SceneEditor({project,initial,apply,close}) {
         <h3>剪纸图层 · 从远到近</h3>
         {art('新图层',asset,setAsset,'选择素材')}
         <button disabled={!asset} onClick={()=>{
-          const item = {...defaultLayers[0],cut:undefined,asset,id:uid('layer'),name:world.assets[asset].name};
+          const item = {...defaultLayers[0],cut:undefined,z:Math.min(2.8,(layers.at(-1)?.z??.66)+.06),asset,id:uid('layer'),name:world.assets[asset].name};
           patch({layers:[...layers,item]});
           pick(item.id);
         }}>＋ 添加剪纸</button>
@@ -194,6 +200,7 @@ export default function SceneEditor({project,initial,apply,close}) {
           <label><input type="checkbox" checked={!pose.hidden} onChange={()=>transform({hidden:!pose.hidden})}/>显示图层</label>
           <Slider label="水平" min={-8} max={8} value={pose.x} set={x=>transform({x})}/>
           <Slider label="垂直" min={-5} max={5} value={pose.y} set={y=>transform({y})}/>
+          <Slider label="深度" min={-3} max={3} value={pose.z??-1.06+Math.min(index,2)*.86} set={z=>transform({z})}/>
           <Slider label="尺寸" min={.05} max={4} value={pose.scale} set={scale=>transform({scale})}/>
           <Slider label="旋转 °" min={-180} max={180} step={1} value={pose.angle} set={angle=>transform({angle})}/>
         </>}
