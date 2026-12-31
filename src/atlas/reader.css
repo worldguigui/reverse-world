@@ -900,20 +900,23 @@
   object-fit: cover;
   filter: sepia(.4) brightness(1.19);
 }
-#atlas .globe-print strong {
-  display: block;
-  font: 12px/1.5 KaiTi, SimSun, serif;
-  letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#atlas .pin[aria-pressed=false] .globe-print {
+  display: inline-block;
+  position: static;
+  width: 28px;
+  margin: -2px 7px -2px -6px;
+  padding: 1px;
+  vertical-align: middle;
+  transform: rotate(-4deg);
+  animation: none;
 }
+#atlas .pin[aria-pressed=false] .globe-print img { height: 17px; }
 @keyframes unclip {
   from { opacity: 0; transform: translateY(-6px) rotate(-12deg); }
 }
 @media (max-width: 760px) {
   #atlas .pin .globe-print { width: 71px; }
   #atlas .globe-print img { height: 31px; }
-  #atlas .globe-print strong { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #atlas .pin .globe-print {animation:none}

@@ -135,8 +135,15 @@ test('全屏手提箱打开后仅球体缩放，桌面保持固定，区域加�
       );
     }),
   );
-  await page.waitForSelector('.pin:not([hidden])');
   await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('.pin')).every(pin=>
+    pin.querySelector('.globe-print img')?.naturalWidth>0));
+  assert.ok(await page.evaluate(()=>{
+    const image=id=>document.querySelector('.pin[data-site="'+id+'"] img')?.src;
+    return image('london')?.startsWith('data:image/') && image('chicago') &&
+      image('chicago')!==image('london') && !document.querySelector('.globe-print strong') &&
+      getComputedStyle(document.querySelector('.atlas-case')).backgroundImage==='none';
+  }));
   await page.click('.pin[aria-pressed=true] span');
   await page.waitForSelector('[data-folio]');
   await page.waitForSelector('.atlas-case[aria-valuenow="100"]');

@@ -157,12 +157,13 @@ export function catalogue(project) {
     const root=path[0], place=path.at(-1);
     const point=pointOf(path);
     const site=root ? placeSite(root,e.lat??point.lat,e.lng??point.lng) : siteFor(e);
-    const {scenery,assets,sceneImage} = sceneFields(project.scenery,site,e.id,resolve(placeImage(path,timeYear(e.from))));
+    const placeArt=resolve(placeImage(path,timeYear(e.from)));
+    const {scenery,assets,sceneImage} = sceneFields(project.scenery,site,e.id,placeArt);
     const location=path.map(p=>p.name).join(' / ');
     const groups = chapters.get(e.id) ?? [];
     const cast = e.characters.map((id) => people.get(id)).filter(Boolean);
     return {
-      ...e, scenery, assets,
+      ...e, scenery, assets, placeArt,
       image:resolve(e.image)||sceneImage,sceneImage,location,place,
       index,
       site,

@@ -299,14 +299,14 @@ export function stage(host, setStatus, raster, raw, preview = false) {
           (active || x + 68 < actorLeft + (width <= 760 ? 0 : 30)) &&
           v.z > 0.14 &&
           x > 32 &&
-          x < width - (active ? 56 : 80) &&
+          x < width - (active ? 56 : 115) &&
           y > (active ? 102 : 38) &&
           y < height - 22 &&
           !used.some(
             (p) => p.active
               ? (x > p.x - 216 && x < p.x + 65 && y > p.y - 126 && y < p.y - 8) ||
                 (Math.abs(x - p.x) < 48 && Math.abs(y - p.y) < 55)
-              : Math.abs(x - p.x) < 81 && Math.abs(y - p.y) < 36,
+              : Math.abs(x - p.x) < 109 && Math.abs(y - p.y) < 36,
           );
         el.hidden = !show;
         if (show) {
@@ -588,6 +588,38 @@ function storyYear(event) {
     ?? event.date?.match(/\d{4}/)?.[0];
 }
 
+const thumbnails=new Map();
+function cityThumbnail(key) {
+  if (!thumbnails.has(key)) {
+    thumbnails.set(key,import('./city.js').then(async ({loadPlate})=>{
+      const plate=await loadPlate(key);
+      const canvas=document.createElement('canvas');
+      canvas.width=240;
+      canvas.height=Math.round(240*plate.height/plate.width);
+      canvas.getContext('2d').drawImage(plate,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL('image/webp');
+    }).catch(()=>null));
+  }
+  return thumbnails.get(key);
+}
+
+function PlacePrint({entry}) {
+  const {site,placeArt,assets,scenery}=entry;
+  const source=assets?.[scenery?.illustration || scenery?.background]?.src || placeArt;
+  const plate=site.plate??site.id;
+  const key=plate.includes(',')||plate.startsWith('place:')?'archive':plate;
+  const [preview,setPreview]=useState(null);
+  useEffect(()=>{
+    if (source) return;
+    let current=true;
+    cityThumbnail(key).then(src=>{if(current)setPreview(src);});
+    return ()=>{current=false;};
+  },[key,source]);
+  return <em className="globe-print">
+    {(source||preview) && <img alt="" src={source||preview}/>}
+  </em>;
+}
+
 export function Stage({ scenery, event, region, all, chapters, events, groupId, choose, enter, places, openChapter, leave, raster, quiet, reading }) {
   const {main,assets}=scenery;
   const roomImage=assets[main.room]?.src;
@@ -691,14 +723,9 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
                 onClick={() => enter(e)}
               >
                 <span>
+                  <PlacePrint entry={e}/>
                   {e.site.name}
-                  {event.site?.id === e.site.id && <>
-                    <small>{e.site.en}</small>
-                    <em className="globe-print" key={event.id}>
-                      {event.image && <img alt="" src={event.image} />}
-                      <strong>{event.title}</strong>
-                    </em>
-                  </>}
+                  {event.site?.id === e.site.id && <small>{e.site.en}</small>}
                 </span>
               </button>
             ))}

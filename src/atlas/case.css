@@ -2,8 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: #160e0a url("/atlas/case-patina.png") center/ min(68vw, 85vh) auto
-    no-repeat;
+  background: #160e0a;
   color: #f7dbae;
   font:
     14px Georgia,
