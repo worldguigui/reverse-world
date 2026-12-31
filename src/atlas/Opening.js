@@ -110,12 +110,10 @@ export function opening(host, replay = false) {
     });
     return map;
   }
-  const blotter = panel(1, 0),
-    floor = panel(0, 0);
-  const table = print(scene, 0, -0.05, 0, 28, 19, blotter, flat);
+  const floor = panel(0, 0);
+  // Share the live desk's bare walnut surface throughout the opening.
+  const table = print(scene, 0, -0.05, 0, 40, 26, wood, flat);
   table.material.color.setHex(0xdacbc1);
-  const ground = print(scene, 0, -0.06, 0, 100, 80, wood, flat);
-  ground.material.color.setHex(0x493525);
   // Neighbouring objects on the outer desk, in the same order as the live desk.
   const outer = new T.Group();
   scene.add(outer);
@@ -212,7 +210,7 @@ export function opening(host, replay = false) {
   lining.material.color.setHex(0x958275);
   if (replay) {
     scene.background = null;
-    table.visible = ground.visible = shadow.visible = false;
+    table.visible = shadow.visible = false;
   }
   const locks = [];
   for (const side of [-1, 1]) {
@@ -579,7 +577,7 @@ export function opening(host, replay = false) {
       captured = true;
       const bg = scene.background;
       scene.background = null;
-      outer.visible = table.visible = ground.visible = shadow.visible = false;
+      outer.visible = table.visible = shadow.visible = false;
       renderer.render(scene, camera);
       const miniature = document.createElement("canvas");
       miniature.width = 420;
@@ -604,7 +602,7 @@ export function opening(host, replay = false) {
           "--closed-case",
           "url(" + miniature.toDataURL() + ")",
         );
-      outer.visible = table.visible = ground.visible = shadow.visible = true;
+      outer.visible = table.visible = shadow.visible = true;
       scene.background = bg;
     }
     renderer.render(scene, camera);
