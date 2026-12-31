@@ -23,11 +23,11 @@ export function SceneButton({project, eventId, siteId}) {
 // The portable archive deduplicates the shared data URL.
 export function WorldImagePicker({onPick}) {
   const assets=useStore(s=>s.project?.scenery?.assets);
-  const images=Object.values(assets??{}).filter(a=>a.src.startsWith('data:image/'));
+  const images=Object.keys(assets??{}).filter(id=>assets[id].src.startsWith('data:image/'));
   if (!images.length) return null;
   return <select className="inp" value="" aria-label="从世界素材库选择配图"
-    onChange={e=>onPick(images[e.target.value].src)}>
+    onChange={e=>onPick(images[e.target.value])}>
     <option disabled value="">从世界素材库选择配图</option>
-    {images.map((item,index)=><option key={index} value={index}>{item.name}</option>)}
+    {images.map((item,index)=><option key={index} value={index}>{assets[item].name}</option>)}
   </select>;
 }

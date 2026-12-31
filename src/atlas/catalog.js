@@ -120,14 +120,14 @@ export function placeSite(root,lat=root.lat,lng=root.lng) {
 // A place can have a layout before its first event. These records only exist
 // in the authoring view and cannot create timeline or camera entries.
 export function sceneChoices(project) {
-  const events=catalogue({...project,scenery:null}).filter(e=>e.site?.scene);
+  const events=catalogue({...project,scenery:{assets:project.scenery?.assets}}).filter(e=>e.site?.scene);
   const existing=new Set(events.map(e=>e.site.id));
   for (const place of project.places) {
     if (place.parentId) continue;
     const site=placeSite(place);
     if (!existing.has(site.id)) events.push({
       id:null, layoutOnly:true, place, site, title:place.name, groups:[],
-      sceneImage:place.image, image:place.image, index:0
+      sceneImage:project.scenery?.assets[place.image]?.src, image:project.scenery?.assets[place.image]?.src, index:0
     });
   }
   return events;
@@ -143,6 +143,7 @@ export function sceneFields(world, site, id, fallback) {
 }
 
 export function catalogue(project) {
+  const resolve=id=>project.scenery?.assets?.[id]?.src??id;
   const chapters = new Map(),
     people = new Map(project.characters.map((c) => [c.id, c]));
   for (const group of project.groups)
@@ -156,13 +157,13 @@ export function catalogue(project) {
     const root=path[0], place=path.at(-1);
     const point=pointOf(path);
     const site=root ? placeSite(root,e.lat??point.lat,e.lng??point.lng) : siteFor(e);
-    const {scenery,assets,sceneImage} = sceneFields(project.scenery,site,e.id,placeImage(path,timeYear(e.from)));
+    const {scenery,assets,sceneImage} = sceneFields(project.scenery,site,e.id,resolve(placeImage(path,timeYear(e.from))));
     const location=path.map(p=>p.name).join(' / ');
     const groups = chapters.get(e.id) ?? [];
     const cast = e.characters.map((id) => people.get(id)).filter(Boolean);
     return {
       ...e, scenery, assets,
-      image:e.image||sceneImage,sceneImage,location,place,
+      image:resolve(e.image)||sceneImage,sceneImage,location,place,
       index,
       site,
       groups,

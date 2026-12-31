@@ -688,7 +688,7 @@ test('从零制作地点插图与剪纸，阅读页同步保存，资源包在�
   assert.equal(saved.events[0].title,'渡口来信');
   const scene=saved.scenery.sites['place:'+place];
   assert.deepEqual(Object.keys(scene.shots),[saved.events[0].id]);
-  assert.equal(saved.scenery.assets[scene.background].src,saved.events[0].image);
+  assert.equal(scene.background,saved.events[0].image);
   assert.match(saved.scenery.assets[scene.shots[saved.events[0].id].illustration].name,/山湖 · 蓝夜/);
   assert.match(saved.scenery.assets[scene.layers.at(-1).asset].name,/松林剪影/);
   await live.close();

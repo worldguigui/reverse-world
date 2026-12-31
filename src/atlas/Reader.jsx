@@ -122,7 +122,7 @@ function Directory({ project, all, page, close, filter, choose }) {
           disabled={field != null && !item.count}
           onClick={() => (field ? filter({ field, id: item.id, name: item.name }) : choose(item))}
         >
-          {field === 'cast' && <Avatar size="sm" src={item.image || undefined} name={item.name} alt="" />}
+          {field === 'cast' && <Avatar size="sm" src={project.scenery.assets[item.image]?.src} name={item.name} alt="" />}
           <span className="entry-name">
             {field ? item.name : item.title}
             {!field && item.site && <small>{item.site.name}</small>}

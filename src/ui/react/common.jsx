@@ -85,9 +85,10 @@ export function BackToOverview() {
  * 外面留一圈内衬和描边，既贴边又不至于真的顶到面板边缘。
  */
 export function ItemImage({ src }) {
+  const url=useStore(s=>s.project?.scenery?.assets[src]?.src);
   return (
     <div className="insp-image">
-      <img src={src} alt="" />
+      <img src={url??src} alt="" />
     </div>
   );
 }

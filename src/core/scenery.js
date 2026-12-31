@@ -48,9 +48,9 @@ export function poseFor(layer, shot) {
 // Only embedded bitmap assets may be referenced by imported scenes.
 export function normalizeScenery(raw = {}) {
   const record = value => Object.entries(value && typeof value === 'object' ? value : {});
-  const assets = {...library,...Object.fromEntries(record(raw?.assets).filter(([,a]) =>
-    typeof a?.src === 'string' && /^data:(?:image\/(?:png|jpeg|webp)|audio\/(?:mpeg|mp4|wav|ogg|flac|webm));base64,/i.test(a.src)
-  ).map(([id,a])=>[id,{name:String(a.name || id),src:a.src,...(a.src.startsWith('data:audio/') && {audio:true})}]))};
+  const assets = {...library,...Object.fromEntries(record(raw?.assets).filter(([id,a]) =>
+    typeof a?.src === 'string' && (library[id]?.src===a.src || /^data:(?:image\/(?:png|jpeg|gif|webp)|audio\/(?:mpeg|mp4|wav|ogg|flac|webm));base64,/i.test(a.src))
+  ).map(([id,a])=>[id,{...library[id],name:String(a.name || id),src:a.src,...(a.category && {category:String(a.category)}),...(Array.isArray(a.tags)&&{tags:a.tags.map(String)}),...(a.src.startsWith('data:audio/') && {audio:true})}]))};
   const ref = (id,audio=false) => typeof id === 'string' && Object.hasOwn(assets,id) && !!assets[id].audio===audio ? id : '';
   const num = (v,min,max,fallback) => Number.isFinite(v) ? Math.max(min,Math.min(max,v)) : fallback;
   const pose = v => ({

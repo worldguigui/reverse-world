@@ -8,6 +8,7 @@
  * 游标不是项目数据，是「此刻在看哪一年」，所以不进 project；它一变 derived 就换出一份新的，
  * 三维层据此只翻可见性，一个像素都不重画。
  */
+import { collectImages } from '../core/assets.js';
 import * as P from '../core/project.js';
 import { downloadProject } from '../core/storage.js';
 import { defaultCursor, clampCursor, nextTickEvent, nextTickYear, timeTicks, roundYear } from '../core/timeline.js';
@@ -56,6 +57,7 @@ export const createWorldSlice = (set, get) => ({
     const p = get().project;
     if (!p) return null;
     const out = fn?.(p);
+    collectImages(p,P.uid);
     // 改内容可能同时收窄时间轴的定义域（删掉最早/最晚的一条）；游标不能留在域外，
     // 派生快照也按夹取后的游标算，轴上的位置与实际上场的内容才对得上
     const cursor = clampCursor(p, get().cursor);

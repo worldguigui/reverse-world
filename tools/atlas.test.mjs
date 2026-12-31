@@ -251,7 +251,7 @@ test('世界包内嵌剪纸，跨地点和事件图片去重，损坏包拒绝�
   const refs=JSON.parse(strFromU8(files['world.json']));
   assert.deepEqual(refs.events[0].image,refs.scenery.assets.picture.src);
   const loaded=await importProjectFile(new File([bytes],'测试.world'));
-  assert.equal(loaded.events[0].image,src);
+  assert.equal(loaded.events[0].image,'picture');
   assert.deepEqual(loaded.scenery.sites,world.scenery.sites);
   assert.ok(loaded.scenery.assets.print_boat.src.startsWith('data:image/png;base64,'));
   await assert.rejects(importProjectFile(new File([bytes.slice(0,100)],'损坏.world')));
@@ -271,4 +271,15 @@ test('主场景图片、唱片和事件音效区分媒体类型，外链无效',
   assert.equal(out.main.volume,1);
   assert.equal(out.main.actor,false);
   assert.equal(out.sites.london.shots.ev_jurk20bt.sound,'chime');
+});
+
+test('30 个事件与人物、地点、年代共享一张图',async()=>{
+  const {collectImages}=await import('../src/core/assets.js');
+  const image='data:image/png;base64,AAAA';
+  const p={scenery:{assets:{}},events:Array.from({length:30},()=>({image})),characters:[{image}],places:[{image,eras:[{image}]}]};
+  let n=0;
+  collectImages(p,()=>String(++n));
+  assert.equal(n,1);
+  assert.equal(JSON.stringify(p).split(image).length,2);
+  assert.ok([...p.events,...p.characters,...p.places,...p.places[0].eras].every(v=>v.image==='1'));
 });

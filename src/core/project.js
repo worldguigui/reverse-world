@@ -1,3 +1,4 @@
+import { collectImages } from '../core/assets.js';
 import { migrateScenes, normalizeScenery } from './scenery.js';
 import {validatePlaces,syncPlace} from './places.js';
 /**
@@ -248,6 +249,7 @@ export function normalizeProject(raw) {
     }
     return { id: g.id, name: needString(g.name, `${what}.name`), eventIds };
   });
+  collectImages(p,uid);
   migrateScenes(p);
   return p;
 }
