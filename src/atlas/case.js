@@ -76,7 +76,6 @@ export function loadingCase() {
     progress.style.opacity = 1 - ease(t / 0.55);
     const ui = ease((t - 5.6) / 0.8);
     atlas?.style.setProperty("--intro-ui", ui);
-    el.style.setProperty("--shade", 1 - ui);
     if (ready)
       stage.draw(
         ease((t - 0.45) / 1.4),

@@ -14,7 +14,21 @@ export function opening(host, replay = false) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   host.prepend(renderer.domElement);
   const scene = new T.Scene();
-  scene.background = new T.Color(0x21140e);
+  // Keep the desk outside WebGL lighting, perspective and the case snapshot.
+  // The live room supplies the resolved background, including custom artwork.
+  let deskReady = replay;
+  function syncDesk() {
+    const desk = document.querySelector("#atlas .walnut");
+    if (!desk) return;
+    const surface = getComputedStyle(desk);
+    const style = renderer.domElement.style;
+    style.backgroundImage = surface.backgroundImage;
+    style.backgroundPosition = surface.backgroundPosition;
+    style.backgroundSize = surface.backgroundSize;
+    style.backgroundRepeat = surface.backgroundRepeat;
+    style.filter = getComputedStyle(desk.closest(".room")).filter;
+    deskReady = true;
+  }
   const camera = new T.PerspectiveCamera(36, 1, 0.1, 140);
   const loader = new T.TextureLoader();
   const assets = [];
@@ -31,8 +45,7 @@ export function opening(host, replay = false) {
     map.anisotropy = 4;
     return map;
   }
-  const leather = paper("case-patina.png"),
-    wood = paper("bureau.png");
+  const leather = paper("case-patina.png");
   const lid = new T.Group(),
     room = new T.Group();
   scene.add(lid, room);
@@ -111,9 +124,6 @@ export function opening(host, replay = false) {
     return map;
   }
   const floor = panel(0, 0);
-  // Share the live desk's bare walnut surface throughout the opening.
-  const table = print(scene, 0, -0.05, 0, 40, 26, wood, flat);
-  table.material.color.setHex(0xdacbc1);
   // Neighbouring objects on the outer desk, in the same order as the live desk.
   const outer = new T.Group();
   scene.add(outer);
@@ -209,8 +219,7 @@ export function opening(host, replay = false) {
   const lining = print(scene, 0, 0.27, 0, 9.55, 5.94, leather, flat);
   lining.material.color.setHex(0x958275);
   if (replay) {
-    scene.background = null;
-    table.visible = shadow.visible = false;
+    shadow.visible = false;
   }
   const locks = [];
   for (const side of [-1, 1]) {
@@ -506,6 +515,10 @@ export function opening(host, replay = false) {
       h = innerHeight;
     if (renderer.domElement.width !== w || renderer.domElement.height !== h)
       renderer.setSize(w, h, false);
+    if (!deskReady) {
+      syncDesk();
+      if (!deskReady) return;
+    }
     camera.aspect = w / h;
     camera.fov = 36;
     camera.updateProjectionMatrix();
@@ -575,9 +588,7 @@ export function opening(host, replay = false) {
     // Render the exact same closed model onto transparent film once per load.
     if (snapshot && !captured && !open) {
       captured = true;
-      const bg = scene.background;
-      scene.background = null;
-      outer.visible = table.visible = shadow.visible = false;
+      outer.visible = shadow.visible = false;
       renderer.render(scene, camera);
       const miniature = document.createElement("canvas");
       miniature.width = 420;
@@ -602,8 +613,7 @@ export function opening(host, replay = false) {
           "--closed-case",
           "url(" + miniature.toDataURL() + ")",
         );
-      outer.visible = table.visible = shadow.visible = true;
-      scene.background = bg;
+      outer.visible = shadow.visible = true;
     }
     renderer.render(scene, camera);
   }

@@ -16,18 +16,6 @@
   height: 100%;
   display: block;
 }
-.atlas-case:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse,
-    #f9d88a06 30%,
-    #140c0830 56%,
-    #090606bb 90%
-  );
-}
 .case-progress,
 .case-skip {
   position: absolute;
@@ -68,9 +56,6 @@
 }
 .atlas-case.live-room {
   background: transparent;
-}
-.atlas-case:after {
-  opacity: var(--shade, 1);
 }
 #atlas .case-world {
   position: fixed;
