@@ -1,3 +1,4 @@
+import { normalizeScenery } from './scenery.js';
 import {validatePlaces,syncPlace} from './places.js';
 /**
  * 世界观数据模型：项目 = 一张脸（舞台）+ 一批内容（事件 / 路线 / 区域）。
@@ -28,6 +29,7 @@ export function createProject({ name = '未命名世界', description = '' } = {
     baseRasterId: null, // 地图 id（工坊可编辑的那种），空 = 深色空球
     shape: { type: 'sphere' }, // 世界形状：sphere（球）| slab（平板）。舞台属性，与时间无关
     rasterMaps: [], // { id, name, w, h, dataUrl, maskDataUrl? } 地图（R+G=高度、B+A=RGB565 颜色；maskDataUrl=透明边界灰度掩膜，白=保留、黑=透明洞）
+    scenery: normalizeScenery(),
     places: [],
     events: [],     // { id, title, description, image, lat, lng, from, to, tags, characters } 事件
                     //   from / to 是 Y…YMDHMS 时间串或 null；空格后是备注
@@ -135,6 +137,7 @@ export function normalizeProject(raw) {
     formatError('baseRasterId 必须是地图 id 或 null');
   }
   p.baseRasterId = raw.baseRasterId;
+  p.scenery = normalizeScenery(raw.scenery);
   // 世界形状是后加的字段：旧文件里没有，宽容兜底为球体（免迁移即可加载），
   // 与 characters/groups 缺键兜底同一先例；字段在时仍严格校验
   p.shape = normalizeShape(raw.shape);

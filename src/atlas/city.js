@@ -1,3 +1,5 @@
+import { defaultLayers, poseFor } from '../core/scenery.js';
+import { thames } from './thames.js';
 import * as T from 'three';
 
 // Atlas cells are arranged in two columns, three rows per sheet.
@@ -300,7 +302,26 @@ function printScene(ctx, item, image, active, fallback) {
   ctx.fillText(item.title, 271, 309, 464);
 }
 
-export function createCity(site, plate) {
+export async function loadScenery(site, config, assets) {
+  async function bitmap(id) {
+    if (!assets?.[id]?.src) return null;
+    const image = new Image();
+    image.src = assets[id].src;
+    try { await image.decode(); return image; } catch { return null; }
+  }
+  const layers = config?.layers ?? defaultLayers;
+  const images = new Map(await Promise.all([...new Set(layers.map(l=>l.asset).filter(Boolean))]
+    .map(async id=>[id,await bitmap(id)])));
+  let plate = await bitmap(config?.background);
+  if (plate) {
+    const ctx = surface(1200, 720);
+    ctx.drawImage(plate,0,0,1200,720);
+    plate = ctx.canvas;
+  } else plate = await loadPlate(site.plate ?? site.id);
+  return {plate, layers, images};
+}
+
+export function createCity(site, plate, settings = defaultLayers, images = new Map()) {
   const root = new T.Group();
   const seed = Array.from(site.id).reduce((v, c) => v + c.codePointAt(0), 0);
   function mesh(parent, geometry, color, x, y, z, image) {
@@ -329,19 +350,42 @@ export function createCity(site, plate) {
   const turn = bindPages(root, mesh, site, seed, plate);
   mesh(root,new T.BoxGeometry(.22,.025,1.06),0x832429,0,.155,2.17);
 
-  const layers = cutLayers(plate, seed, site.id === 'london').map((image, i) => {
+  const cuts = cutLayers(plate, seed, site.id === 'london');
+  const layers = settings.map((layer, i) => {
+    const image = layer.asset ? images.get(layer.asset) : cuts[layer.cut];
+    const depth = settings.length < 4 ? i : i*2/(settings.length-1);
     const hinge = new T.Group();
     root.add(hinge);
-    hinge.position.set(0,.17, -1.06 + i*.86);
-    const h = 4.58;
+    hinge.position.set(0,.17, -1.06 + depth*.86);
+    const h = layer.asset ? 2 : 4.58;
     // The front strips overlap in projection, with space between the paper leaves.
-    const leaf = mesh(hinge,new T.PlaneGeometry(7.57,h),0xffffff,0,h/2-.72+i*.26,0,image);
+    const leaf = mesh(hinge,new T.PlaneGeometry(layer.asset && image ? h*image.width/image.height : 7.57,h),
+      0xffffff,0,layer.asset ? h/2 : h/2-.72+layer.cut*.26,0,image);
 
     leaf.material.emissiveMap = leaf.material.map;
     leaf.material.emissive.setScalar(.38);
-    return hinge;
+    return {hinge, leaf, depth, base:leaf.position.y, missing:!image};
   });
+  root.userData.pose = (config, shot, progress) => {
+    boat = shot.boat;
+    layers.forEach((part,i) => {
+      const {leaf,base} = part;
+      const to = poseFor(config?.layers[i] ?? settings[i],shot);
+      if (part.shot !== shot) {
+        part.shot = shot;
+        part.from = part.current ?? to;
+      }
+      const mix = key => T.MathUtils.lerp(part.from[key],to[key],progress);
+      part.current = {x:mix('x'),y:mix('y'),angle:mix('angle'),scale:mix('scale')};
+      leaf.position.set(part.current.x,base+part.current.y,0);
+      leaf.rotation.z = T.MathUtils.degToRad(part.current.angle);
+      leaf.scale.setScalar(part.current.scale);
+      leaf.visible = !part.missing && !to.hidden;
+    });
+  };
   // Keep the city and its camera in place when leafing through a chapter.
+  const river = site.id === 'london' ? thames(root,mesh) : null;
+  let riverActive = false, boat;
   const scenes = Array.from({length: 3}, () => {
     const hinge = new T.Group();
     root.add(hinge);
@@ -353,7 +397,8 @@ export function createCity(site, plate) {
     return { hinge, print, ctx, lift: 0, target: 0 };
   });
   root.userData.scenes = scenes;
-  root.userData.display = (items, selected, images) => {
+  root.userData.display = (items, selected, images, take) => {
+    riverActive = !!river && take;
     const previous = new Map(scenes.filter(s => s.id).map(s =>
       [s.id, { x: s.hinge.position.x, lift: s.lift }]));
     // Reserve the requested slot for the current location first. Adjacent
@@ -381,7 +426,16 @@ export function createCity(site, plate) {
       slot.hinge.rotation.y = -position * .18;
       slot.print.rotation.z = -position * .055;
       slot.target = active ? 1 : 0;
-      printScene(slot.ctx, item, images[i], active, plate);
+      if(riverActive && !item.sceneImage){
+        slot.ctx.clearRect(0,0,540,330);
+        slot.hinge.position.setY(.39).setZ(1.5);
+        slot.ctx.fillStyle=active?'#792d22':'#f1deb5';
+        slot.ctx.fillRect(46,266,448,60);
+        slot.ctx.fillStyle=active?'#ffebc2':'#392719';
+        slot.ctx.font='bold 37px KaiTi, SimSun, serif';
+        slot.ctx.textAlign='center';
+        slot.ctx.fillText(item.title,270,309,420);
+      }else printScene(slot.ctx, item, images[i], active, plate);
       slot.print.material.map.needsUpdate = true;
     });
   };
@@ -389,7 +443,7 @@ export function createCity(site, plate) {
     turn(T.MathUtils.smoothstep(flip, .34, 1));
     const fold = T.MathUtils.smoothstep(flip, 0, .34);
     t *= 1 - fold;
-    let moving = false;
+    let moving = river?.(T.MathUtils.smoothstep(t,.28,.91),riverActive ? boat : undefined,speed) ?? false;
     for (const slot of scenes) {
       const { hinge } = slot;
       hinge.visible = !!slot.id && fold < 1;
@@ -399,12 +453,12 @@ export function createCity(site, plate) {
       hinge.position.x += (slot.x - hinge.position.x) * speed;
       slot.arrival += (1 - slot.arrival) * speed;
       if (Math.abs(slot.x - hinge.position.x) > .002 || slot.arrival < .998) moving = true;
-      const size = .84 + slot.lift * .25;
+      const size = riverActive ? 1 : .84 + slot.lift * .25;
       const progress = T.MathUtils.smoothstep(t, .35, 1);
       hinge.rotation.x = (1-progress)*1.53 + .065;
       hinge.scale.set(size, size * progress * slot.arrival * (1 - fold), size);
     }
-    layers.forEach((hinge,i) => {
+    layers.forEach(({hinge,depth:i}) => {
       const progress = T.MathUtils.smoothstep(t, .12*i, .7+.1*i);
       hinge.rotation.x = (1-progress)*1.53 + .045;
       hinge.scale.y = (.48 + .52*progress) * (1 - fold);

@@ -112,6 +112,15 @@ export function siteFor(e) {
   };
 }
 
+// Preview can reuse the dated catalogue while the user drags a layer.
+export function sceneFields(world, site, id, fallback) {
+  const scenery = world?.sites?.[site?.id];
+  const assets = world?.assets;
+  const illustration = scenery?.shots?.[id]?.illustration || scenery?.illustration;
+  const sceneImage = assets?.[illustration]?.src || fallback;
+  return {scenery, assets, sceneImage};
+}
+
 export function catalogue(project) {
   const chapters = new Map(),
     people = new Map(project.characters.map((c) => [c.id, c]));
@@ -130,12 +139,12 @@ export function catalogue(project) {
       lat:e.lat??point.lat,lng:e.lng??point.lng,scene:true,
       plate:siteFor(root)?.id
     } : siteFor(e);
-    const sceneImage=placeImage(path,timeYear(e.from));
+    const {scenery,assets,sceneImage} = sceneFields(project.scenery,site,e.id,placeImage(path,timeYear(e.from)));
     const location=path.map(p=>p.name).join(' / ');
     const groups = chapters.get(e.id) ?? [];
     const cast = e.characters.map((id) => people.get(id)).filter(Boolean);
     return {
-      ...e,
+      ...e, scenery, assets,
       image:e.image||sceneImage,sceneImage,location,place,
       index,
       site,

@@ -940,10 +940,6 @@
 #atlas .story-thread button:is([aria-current],:hover,:focus-visible){
   background:#88351f;color:#fff6d6;outline:1px solid #ffe3a3;outline-offset:2px;box-shadow:0 0 14px #ffb547
 }
-#atlas .up-rain {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1;background:linear-gradient(#19213177,transparent);mask-image:linear-gradient(transparent,#000 23%,#000 62%,transparent 87%);animation:develop .8s ease}
-#atlas .up-rain i{position:absolute;width:1px;height:7%;background:linear-gradient(#eaf5ffba,transparent);animation:rise-drop 2s linear infinite}
-@keyframes rise-drop {from{top:100%;transform:translateX(-8px)}to{top:-9%;transform:translateX(8px)}}
-#atlas .viewport:has(.reverse) canvas{filter:sepia(.55) saturate(.54) brightness(1.17)}
 #atlas .viewport:not([data-page=map]) :is(.up-rain,.story-thread){display:none}
 @media(max-width:760px) and (orientation:portrait){
   #atlas .story-thread{left:10%;right:10%;top:15% !important}
@@ -951,5 +947,8 @@
 }
 @media(prefers-reduced-motion:reduce){
   #atlas .filament i{transition:none}
-  #atlas .up-rain i{display:none}
+}
+
+@media (min-width:761px), (orientation:landscape) {
+  #atlas .river-scene .story-thread {left:19%;right:32%}
 }

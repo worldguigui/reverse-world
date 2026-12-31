@@ -1,3 +1,5 @@
+import './sceneRain.css';
+import { shotFor } from '../core/scenery.js';
 import { useEffect, useRef, useState } from 'react';
 import { chapterTitle, siteChapters, sceneRoute, sceneWindow } from './catalog.js';
 import { WindowRain } from './WindowRain.jsx';
@@ -21,7 +23,7 @@ function dispose(group) {
 const globeLoading = '正在装配地球仪…';
 const cityLoading = '正在展开区域…';
 
-function stage(host, setStatus, raster, raw) {
+export function stage(host, setStatus, raster, raw, preview = false) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const canvas = renderer.domElement;
@@ -31,7 +33,7 @@ function stage(host, setStatus, raster, raw) {
   camera.position.z = 12;
   camera.far = 40;
   const room = host.parentElement;
-  const frameBox = room.querySelector('.desk-frame');
+  const frameBox = room.querySelector('.desk-frame') ?? host;
   let home, view, actorLeft;
   // Render the live globe from the case camera, anchored at the brass foot.
   const introCamera=new T.Camera();
@@ -74,7 +76,7 @@ function stage(host, setStatus, raster, raw) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let cityRequest = 0, collapsing = false;
   let flip = 0, destination = 0, turnTime = 0;
-  const loader = loadingCase();
+  const loader = preview ? () => {} : loadingCase();
   loader(18, globeLoading);
   let idleAt = performance.now() + 7500;
   const idleTimer = setInterval(() => {
@@ -120,13 +122,16 @@ function stage(host, setStatus, raster, raw) {
     index.style.transform = 'matrix(' + [right.x * scale / w, -right.y * scale / w,
       down.x * scale / h, -down.y * scale / h, x, y].join(',') + ')';
   }
+  let config, takeSettings = {}, layoutKey, startTime, startPan, startZoom, milliseconds;
   let framing = 0, aim = 0, frameZoom = 1, lens = 1;
   let clips = [], selected, generation = 0;
   async function refreshScenes() {
     const book = city;
     if (!book) return;
     const ticket = ++generation;
-    const images = await Promise.all(clips.map(async item => {
+    const hasArt = clips.some(item=>item.sceneImage);
+    const take = region==='london' && Number.isFinite(takeSettings.boat) && (!hasArt || !!config);
+    const images = take && !hasArt ? [] : await Promise.all(clips.map(async item => {
       const source=item.sceneImage||item.image;
       if (!source?.startsWith('data:image/')) return null;
       const image = new Image();
@@ -134,7 +139,8 @@ function stage(host, setStatus, raster, raw) {
       try { await image.decode(); return image; } catch { return null; }
     }));
     if (closed || book !== city || ticket !== generation) return;
-    book.userData.display(clips, selected, images);
+    book.userData.display(clips, selected, images, take);
+    host.classList.toggle("river-scene",take);
     wake();
   }
   function projectScenes() {
@@ -151,9 +157,10 @@ function stage(host, setStatus, raster, raw) {
       el.hidden = !visible || !slot || slot.hinge.scale.y < .4;
       if (el.hidden) continue;
       const {matrixWorld} = slot.print;
-      const center = new T.Vector3().setFromMatrixPosition(matrixWorld);
-      const horizontal = new T.Vector3(2.58, 0, 0).applyMatrix4(matrixWorld).sub(center);
-      const vertical = new T.Vector3(0, -1.58, 0).applyMatrix4(matrixWorld).sub(center);
+      const river=host.classList.contains('river-scene') && !clips.find(item=>item.id===slot.id)?.sceneImage;
+      const center = new T.Vector3(0, river?-.625:0,0).applyMatrix4(matrixWorld);
+      const horizontal = new T.Vector3(river?2.18:2.58, river?-.625:0, 0).applyMatrix4(matrixWorld).sub(center);
+      const vertical = new T.Vector3(0, river?-.97:-1.58, 0).applyMatrix4(matrixWorld).sub(center);
       const x = width / 2 + (center.x - (horizontal.x + vertical.x) / 2) * scale;
       const y = height / 2 - (center.y - (horizontal.y + vertical.y) / 2) * scale;
       el.style.transform = 'matrix(' + [horizontal.x*scale/100, -horizontal.y*scale/100,
@@ -215,8 +222,16 @@ function stage(host, setStatus, raster, raw) {
       const reading = T.MathUtils.smoothstep(flip, .06, .77);
       const arch = Math.sin(Math.PI * T.MathUtils.smoothstep(flip, .34, 1));
       const mix = (from, to) => T.MathUtils.lerp(from, to, reading);
-      framing += (aim-framing) * (motion.matches ? 1 : 1-Math.exp(-delta/190));
-      lens += (frameZoom-lens)*(motion.matches ? 1 : 1-Math.exp(-delta/190));
+      const progress = milliseconds ? T.MathUtils.smoothstep(now-startTime,0,milliseconds) : 1;
+      if (progress < 1) again = true;
+      city.userData.pose(config, takeSettings, progress);
+      if (config?.shots[selected] || (preview && !milliseconds)) {
+        framing = T.MathUtils.lerp(startPan,aim,progress);
+        lens = T.MathUtils.lerp(startZoom,frameZoom,progress);
+      } else {
+        framing += (aim-framing) * (motion.matches ? 1 : 1-Math.exp(-delta/190));
+        lens += (frameZoom-lens)*(motion.matches ? 1 : 1-Math.exp(-delta/190));
+      }
       if (Math.abs(aim-framing)>.001 || Math.abs(lens-frameZoom)>.001) again = true;
       const pan = framing * (1-reading) * (1-T.MathUtils.smoothstep(Math.abs(wrap(angles.lng)),.25,1));
       const yaw = wrap(angles.lng) + .115*pan;
@@ -303,7 +318,7 @@ function stage(host, setStatus, raster, raw) {
     height = host.clientHeight;
     if (!width || !height) return;
     view = room.getBoundingClientRect();
-    actorLeft = room.querySelector('.timekeeper').getBoundingClientRect().left;
+    actorLeft = room.querySelector('.timekeeper')?.getBoundingClientRect().left ?? width;
     home = frameBox.getBoundingClientRect();
     home.radius = Math.min(home.width * 0.43, home.height * 0.364) / 1.24;
     scale = Math.min(width * 0.413, height * 0.416);
@@ -382,7 +397,7 @@ function stage(host, setStatus, raster, raw) {
     target.lat = lat;
     wake();
   }
-  createGlobe(raster, raw, progress)
+  if (!preview) createGlobe(raster, raw, progress)
     .then((result) => {
       if (closed) return dispose(result.root);
       globe = result;
@@ -404,17 +419,30 @@ function stage(host, setStatus, raster, raw) {
   return {
     update(next, event, marks, neighbourhood, shot) {
       aim = shot;
-      frameZoom = next === 'london' ? londonShots[event.id]?.zoom ?? 1 : 1;
+      config = event?.scenery;
+      takeSettings = shotFor(event);
+      frameZoom = takeSettings.zoom ?? 1;
+      startPan = framing;
+      startZoom = lens;
+      startTime = performance.now();
+      milliseconds = motion.matches || next !== region || selected === event.id ? 0 : takeSettings.duration ?? 760;
+      const key = JSON.stringify([config?.background,config?.layers.map(l=>[l.id,l.asset])]);
       if (next !== region || motion.matches) framing = aim;
-      const changed = selected !== event.id || clips.some((item,i) => item !== neighbourhood[i]) ||
-        clips.length !== neighbourhood.length;
+      const changed = selected !== event.id || clips.length !== neighbourhood.length ||
+        clips.some((item,i) => {
+          const other = neighbourhood[i];
+          return item.id !== other.id || item.sceneImage !== other.sceneImage ||
+            item.image !== other.image || item.title !== other.title || item.place?.slot !== other.place?.slot;
+        });
       clips = neighbourhood;
       selected = event.id;
       const location = event.site;
       pins = marks;
       const moved = focus?.id !== location?.id;
       focus = location;
-      if (next !== region) {
+      if (next !== region || (next && key !== layoutKey)) {
+        layoutKey = key;
+        host.classList.remove("river-scene");
         destination = flip = 0;
         const tab = host.querySelector('.turn-page');
         if (tab) tab.style.visibility = 'hidden';
@@ -441,16 +469,16 @@ function stage(host, setStatus, raster, raw) {
           if (!globe) loader(10, cityLoading);
 
           import('./city.js')
-            .then(async ({ createCity, loadPlate }) => {
+            .then(async ({ createCity, loadScenery }) => {
               if (closed || request !== cityRequest || next !== region) return;
               if (!globe) loader(65, cityLoading);
-              const plate = await loadPlate(location.plate??next);
+              const {plate,layers,images} = await loadScenery(location,config,event.assets);
               if (request !== cityRequest) return;
               if (closed || next !== region || city) return;
-              city = createCity(location, plate);
+              city = createCity(location, plate, layers, images);
               refreshScenes();
               host.dataset.folio = next;
-              entrance = performance.now();
+              entrance = performance.now() - (preview ? duration : 0);
               scene.add(city);
               loader(100, '区域就绪');
               setStatus('');
@@ -480,6 +508,7 @@ function stage(host, setStatus, raster, raw) {
       else if (changed && city) refreshScenes();
       wake();
     },
+    dragScale: () => (city?.scale.x || 1) * scale,
     didDrag: () => paperDrag,
     turn() {
       if (!city || collapsing || flip !== destination) return;
@@ -556,8 +585,8 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
   const pages = city ? siteChapters(all, chapters, city) : [];
   const route = city ? sceneRoute(events,event,groupId) : [];
   const step = route.indexOf(event);
-  const take = city === 'london' ? londonShots[event.id] : null;
-  const shot = take?.pan ?? (route.length < 2 ? 0 : -Math.cos(Math.PI * step / Math.min(5,route.length-1)));
+  const take = city ? shotFor(event) : null;
+  const shot = scenePan(route,event);
   const neighbours = city ? sceneWindow(events, event, groupId) : [];
   useEffect(() => {
     const marks = city ? []
@@ -608,9 +637,7 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
               ))}
             </div>
           )}
-          {take?.weather && <div className={'up-rain '+take.weather} aria-hidden="true">
-            {Array.from({length:56},(_,i)=><i key={i} style={{left:(i*37)%100+'%',animationDelay:-i*.27+'s',animationDuration:1.2+(i%9)*.14+'s'}}/>)}
-          </div>}
+          <SceneRain weather={take?.weather}/>
           {city && <Thread key={city+':'+route[0]?.id} route={route} step={step} choose={choose} />}
           {neighbours.map(item => (
             <button key={item.id} className="scene-hit" hidden data-event={item.id}
@@ -688,16 +715,6 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
 }
 
 
-// Art direction for the bundled prologue only. Never changes map coordinates.
-const londonShots = {
-  ev_jurk20bt: {pan:-1,zoom:.96},
-  ev_jurkirrd: {pan:-.51,zoom:1.035},
-  ev_66rblaz: {pan:.12,zoom:1.01},
-  ev_66r7gbz: {pan:.69,zoom:1.04},
-  ev_66raee9: {pan:1,zoom:.98,weather:'storm'},
-  ev_4ofg1m8w: {pan:.12,zoom:.93,weather:'reverse'},
-};
-
 function Thread({route,step,choose}) {
   const start=Math.max(0,Math.min(step-3,route.length-7));
   const visible=route.slice(start,start+7);
@@ -713,4 +730,15 @@ function Thread({route,step,choose}) {
       {String(i+start+1).padStart(2,'0')}
     </button>)}
   </div>
+}
+
+export function SceneRain({weather}) {
+  return weather && (<div className={'up-rain '+weather} aria-hidden="true">
+            {Array.from({length:56},(_,i)=><i key={i} style={{left:(i*37)%100+'%',animationDelay:-i*.27+'s',animationDuration:1.2+(i%9)*.14+'s'}}/>)}
+          </div>);
+}
+
+export function scenePan(route,event) {
+  return shotFor(event).pan ?? (route.length < 2 ? 0 :
+    -Math.cos(Math.PI * route.indexOf(event) / Math.min(5,route.length-1)));
 }

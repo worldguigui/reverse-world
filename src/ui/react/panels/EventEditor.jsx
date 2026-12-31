@@ -1,3 +1,4 @@
+import { SceneButton } from './SceneButton.jsx';
 import {Places} from './Places.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -226,6 +227,8 @@ export function EventEditor({ id }) {
       </Labeled>
 
       {/* 关联与时空两段同时出现在左栏（见文件头注释），字段组抽成组件复用 */}
+      {(item.placeId || (item.lat != null && item.lng != null)) &&
+        <SceneButton project={project} eventId={item.id}/>}
       <Places draft={draft} patch={patch}/>
       <RelationFields draft={draft} patch={patch} />
 

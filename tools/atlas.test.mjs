@@ -1,3 +1,6 @@
+import { importProjectFile } from '../src/core/storage.js';
+import { defaultLayers, poseFor, shotFor } from '../src/core/scenery.js';
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -194,4 +197,28 @@ test('无坐标的独立空间可读，不冒用地理位置',()=>{
  const [e]=catalogue(normalizeProject(p));
  assert.equal(e.site.lat,null);
  assert.equal(e.site.name,'箱内');
+});
+
+test('场景随世界文件往返，素材跨地点复用，关键帧按事件隔离', async () => {
+  const src = 'data:image/png;base64,AAAA';
+  const shot = {pan:.75,zoom:1.24,duration:1800,boat:.3,weather:'reverse',
+    frames:{cut0:{x:2,y:.6,angle:15,scale:1.1,hidden:true}}};
+  const scenery = {assets:{art:{name:'剪纸',src}},sites:{
+    london:{background:'art',layers:defaultLayers,shots:{ev_jurk20bt:shot}},
+    chicago:{illustration:'art'}
+  }};
+  const file = new File([JSON.stringify({...data,scenery})],'test.world.json');
+  const result = await importProjectFile(file);
+  const rows = catalogue(result);
+  const first = rows.find(e=>e.id==='ev_jurk20bt');
+  const second = rows.find(e=>e.id==='ev_jurkirrd');
+  const other = rows.find(e=>e.site?.id==='chicago');
+  assert.equal(first.assets[first.scenery.background].src,other.sceneImage);
+  assert.equal(other.sceneImage,src);
+  assert.deepEqual(shotFor(first),{...shot,illustration:''});
+  assert.equal(poseFor(first.scenery.layers[0],shotFor(first)).x,2);
+  assert.equal(poseFor(second.scenery.layers[0],shotFor(second)).x,0);
+  assert.equal(shotFor(second).boat,-1.34);
+  assert.deepEqual(rows.map(e=>e.site),events.map(e=>e.site));
+  assert.deepEqual(result.scenery,normalizeProject(result).scenery);
 });

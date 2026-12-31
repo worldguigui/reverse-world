@@ -1,0 +1,5 @@
+:is(#atlas,.scene-editor) .up-rain {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1;background:linear-gradient(#19213177,transparent);mask-image:linear-gradient(transparent,#000 23%,#000 62%,transparent 87%);animation:develop .8s ease}
+:is(#atlas,.scene-editor) .up-rain i{position:absolute;width:1px;height:7%;background:linear-gradient(#eaf5ffba,transparent);animation:rise-drop 2s linear infinite}
+@keyframes rise-drop {from{top:100%;transform:translateX(-8px)}to{top:-9%;transform:translateX(8px)}}
+:is(#atlas,.scene-editor) .viewport:has(.reverse) canvas{filter:sepia(.55) saturate(.54) brightness(1.17)}
+@media(prefers-reduced-motion:reduce){ :is(#atlas,.scene-editor) .up-rain i{display:none} }

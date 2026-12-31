@@ -1,3 +1,4 @@
+import { SceneButton } from './SceneButton.jsx';
 import {Places} from './Places.jsx';
 import { useStore } from '../../../store/index.js';
 import { useProjectRevision } from '../hooks.js';
@@ -62,6 +63,7 @@ export function OverviewPanel() {
         />
       </Labeled>
 
+      <SceneButton project={project}/>
       <Places/>
       <div className="stat-grid">
         {STATS.map(([key, label]) => (

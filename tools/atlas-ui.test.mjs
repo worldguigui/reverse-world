@@ -476,3 +476,53 @@ test('空白世界创建无坐标地点，关联后可从本机存档进入绘�
   await page.waitForSelector('[data-folio]');
   assert.deepEqual(errors,[]);
 });
+
+test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界', async t => {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror',e=>errors.push(e.message));
+  t.after(async()=>{ await context.close(); assert.deepEqual(errors,[]); });
+  await page.setViewport({width:1440,height:900});
+  const url = server.resolvedUrls.local[0];
+  await page.goto(url+'?editor&from=atlas');
+  await page.waitForFunction(()=>window.world && document.body.innerText.includes('编辑二级地图场景'));
+  await page.evaluate(()=>Array.from(document.querySelectorAll('button'))
+    .find(b=>b.textContent==='编辑二级地图场景').click());
+  await page.waitForSelector('.scene-preview [data-folio=london]');
+  const control = label => '.scene-editor [aria-label="'+label+'"]';
+  await page.select(control('天气'),'reverse');
+  await page.$eval(control('平移'), el=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,2);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await (await page.$(control('上传素材'))).uploadFile('public/atlas/folio-0.png');
+  await page.waitForSelector('.scene-editor [aria-label="新图层"] option:nth-child(2)');
+  await page.evaluate(()=>Array.from(document.querySelectorAll('.scene-editor button'))
+    .find(b=>b.textContent.includes('添加剪纸')).click());
+  await page.click('.scene-editor input[type=checkbox]');
+  await page.waitForSelector('.scene-preview [data-folio=london]');
+  await page.mouse.move(380,390);
+  await page.mouse.down();
+  await page.mouse.move(480,350,{steps:3});
+  await page.mouse.up();
+  await page.click('.scene-editor .apply');
+  await page.waitForFunction(async()=>{
+    const db = await new Promise(resolve=>{
+      const req=indexedDB.open('worldbuilding-tool');
+      req.onsuccess=()=>resolve(req.result);
+    });
+    const req=db.transaction('kv').objectStore('kv').get('current-project');
+    db.close();
+    const project=await new Promise(resolve=>{req.onsuccess=()=>resolve(req.result);});
+    const config=project?.scenery?.sites.london;
+    const shot=config?.shots.ev_jurk20bt;
+    return shot?.pan===2 && shot.frames[config.layers[3].id].x>0;
+  });
+  await page.goto(url+'?event=ev_jurk20bt');
+  await skipOpening(page);
+  await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
+  await page.click('.pin[aria-pressed=true] span');
+  await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
+  await page.waitForFunction(()=>Number(document.querySelector('[data-folio]').dataset.yaw)>.14);
+});
