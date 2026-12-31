@@ -1,0 +1,24 @@
+.asset-library {
+  width:min(1080px,94vw); height:min(720px,88vh); padding:0; border:1px solid #877154;
+  color:#433729; background:#f6f1e6; border-radius:12px; font:14px/1.5 system-ui;
+}
+.asset-library[open] {display:grid; grid-template-columns:145px 1fr 255px; grid-template-rows:auto 1fr}
+.asset-library::backdrop {background:#17140db3}
+.asset-library header {grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:16px;border-bottom:1px solid #dacfb9}
+.asset-library header strong {font-size:18px;margin-right:auto}
+.asset-library :is(button,input,select) {background:#fffaf1;border:1px solid #d8cbb3;color:inherit;border-radius:6px;padding:8px;font:inherit;min-width:0}
+.asset-library :is(button,select,header label) {cursor:pointer}
+.asset-library button:hover {border-color:#947340}
+.asset-library button[aria-pressed=true] {background:#e1eadf;border-color:#396359;color:#22463d}
+.asset-library :is(section,nav,aside) {overflow:auto;display:grid;align-content:start;padding:12px;gap:10px}
+.asset-library section {background:#ede7d9;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.asset-library section button {display:grid;gap:5px;text-align:left;overflow-wrap:anywhere}
+.asset-library section :is(img,b) {width:100%;height:112px;object-fit:contain;text-align:center;font-size:56px}
+.asset-library aside {grid-template-columns:100%;overflow-wrap:anywhere}
+.asset-library aside label {display:grid;gap:5px}
+.asset-library aside :is(img,audio) {width:100%;max-height:180px;object-fit:contain}
+@media(max-width:760px) {
+  .asset-library[open] {grid-template-columns:1fr;grid-template-rows:auto auto minmax(180px,1fr) auto}
+  .asset-library nav {display:flex;white-space:nowrap}
+  .asset-library aside {max-height:32vh}
+}

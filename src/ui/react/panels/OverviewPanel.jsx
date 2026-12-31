@@ -1,3 +1,4 @@
+import {LibraryButton} from './Library.jsx';
 import {Places} from './Places.jsx';
 import { useStore } from '../../../store/index.js';
 import { useProjectRevision } from '../hooks.js';
@@ -36,6 +37,7 @@ export function OverviewPanel() {
         style={{ paddingBottom: 8, borderBottom: '1px solid var(--border)' }}
       >
         <div className="insp-title">世界概览</div>
+        <LibraryButton/>
         <button
           className="icon-btn"
           title="收起世界概览；从左上角世界名或项目菜单可以再打开"
