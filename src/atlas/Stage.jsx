@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { chapterTitle, siteChapters, sceneRoute, sceneWindow } from './catalog.js';
 import { Desk } from './Desk.jsx';
 import { loadingCase } from './case.js';
 import { Button, IconButton } from 'archive-ui-react';
@@ -49,9 +50,7 @@ function stage(host, setStatus, raster, raw) {
     closed = false,
     frame = 0,
     drag;
-  let cityPin,
-    cityPoint,
-    globeFailed = false;
+  let globeFailed = false;
   let width,
     height,
     scale,
@@ -62,7 +61,8 @@ function stage(host, setStatus, raster, raw) {
   const angles = { lat: 32 * rad, lng: -16 * rad, zoom: 1 };
   const target = { ...angles };
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let cityRequest = 0;
+  let cityRequest = 0, collapsing = false;
+  let flip = 0, destination = 0, turnTime = 0;
   const loader = loadingCase();
   loader(18, globeLoading);
   let idleAt = performance.now() + 7500;
@@ -77,6 +77,77 @@ function stage(host, setStatus, raster, raw) {
     if (!closed && !region) loader(n, globeLoading);
     await paint();
   };
+  // Orthographic projection makes the printed index an affine surface. Place
+  // real buttons in page coordinates so focus, hit testing and zoom stay in sync.
+  function projectIndex() {
+    const index = host.querySelector('.region-nav');
+    const tab = host.querySelector('.turn-page');
+    if (!index || !tab) return;
+    const point = (x, z) => new T.Vector3(x, .2, z).applyMatrix4(city.matrixWorld);
+    const corner = point(destination ? -3.95 : 3.95, 2.1);
+    const tabX = width / 2 + corner.x * scale;
+    const tabY = height / 2 - corner.y * scale + (width < 520 ? 18 : 0);
+    tab.style.left = clamp(tabX, 42, width - 42) + 'px';
+    tab.style.top = clamp(tabY, 24, height - 24) + 'px';
+    host.dataset.page = flip !== destination ? 'turning' : flip ? 'index' : 'map';
+    tab.setAttribute('aria-disabled', String(flip !== destination));
+    tab.style.visibility = collapsing ? 'hidden' : 'visible';
+    const label = destination ? 'Back' : 'Next';
+    if (tab.textContent !== label) tab.textContent = label;
+    tab.classList.toggle('back', !!destination);
+    index.style.visibility = flip === 1 && !collapsing ? 'visible' : 'hidden';
+    if (flip !== 1) return;
+    const origin = point(.39, -1.18);
+    const right = point(3.58, -1.18).sub(origin);
+    const down = point(.39, 1.77).sub(origin);
+    const w = right.length() * scale * 1.04;
+    const h = down.length() * scale;
+    const x = width / 2 + origin.x * scale;
+    const y = height / 2 - origin.y * scale;
+    index.style.width = w + 'px';
+    index.style.height = h + 'px';
+    index.style.transform = 'matrix(' + [right.x * scale / w, -right.y * scale / w,
+      down.x * scale / h, -down.y * scale / h, x, y].join(',') + ')';
+  }
+  let framing = 0, aim = 0, frameZoom = 1, lens = 1;
+  let clips = [], selected, generation = 0;
+  async function refreshScenes() {
+    const book = city;
+    if (!book) return;
+    const ticket = ++generation;
+    const images = await Promise.all(clips.map(async item => {
+      if (!item.image?.startsWith('data:image/')) return null;
+      const image = new Image();
+      image.src = item.image;
+      try { await image.decode(); return image; } catch { return null; }
+    }));
+    if (closed || book !== city || ticket !== generation) return;
+    book.userData.display(clips, selected, images);
+    wake();
+  }
+  function projectScenes() {
+    const thread = host.querySelector('.story-thread');
+    if (thread) {
+      thread.hidden = !!(flip || destination || collapsing);
+      const edge = new T.Vector3(0,.2,2.16).applyMatrix4(city.matrixWorld);
+      thread.style.top = clamp(height/2-edge.y*scale+9, height*.65,height-23)+'px';
+    }
+    const visible = !flip && !destination && !collapsing && Math.abs(wrap(angles.lng)) < 1.32 && angles.lat < 1.35;
+    const slots = city.userData.scenes;
+    for (const el of host.querySelectorAll('.scene-hit')) {
+      const slot = slots.find(s => s.id === el.dataset.event);
+      el.hidden = !visible || !slot || slot.hinge.scale.y < .4;
+      if (el.hidden) continue;
+      const {matrixWorld} = slot.print;
+      const center = new T.Vector3().setFromMatrixPosition(matrixWorld);
+      const horizontal = new T.Vector3(2.58, 0, 0).applyMatrix4(matrixWorld).sub(center);
+      const vertical = new T.Vector3(0, -1.58, 0).applyMatrix4(matrixWorld).sub(center);
+      const x = width / 2 + (center.x - (horizontal.x + vertical.x) / 2) * scale;
+      const y = height / 2 - (center.y - (horizontal.y + vertical.y) / 2) * scale;
+      el.style.transform = 'matrix(' + [horizontal.x*scale/100, -horizontal.y*scale/100,
+        vertical.x*scale/60, -vertical.y*scale/60, x, y].join(',') + ')';
+    }
+  }
   function render() {
     frame = 0;
     const now = performance.now();
@@ -121,21 +192,47 @@ function stage(host, setStatus, raster, raw) {
       room.classList.toggle('close-up', z > 1.24);
       host.dataset.radius = radius.toFixed(1);
     }
-    if (city) {
+    if (city && !collapsing) {
       const t = motion.matches ? 1 : Math.min(1, (now - entrance) / duration);
       const remaining = (1 - t) ** 3;
-      city.rotation.set(angles.lat + 0.45 * remaining, angles.lng - 0.22 * remaining, 0, 'XYZ');
-      city.scale.setScalar(0.233 * angles.zoom * (1 - 0.42 * remaining));
-      city.scale.y *= 1 - 0.84 * remaining;
+      if (flip !== destination) {
+        const step = motion.matches ? 1 : Math.min(1, (now - turnTime) / 1040);
+        flip = destination ? step : 1 - step;
+        if (flip !== destination) again = true;
+      }
+      const reading = T.MathUtils.smoothstep(flip, .06, .77);
+      const arch = Math.sin(Math.PI * T.MathUtils.smoothstep(flip, .34, 1));
+      const mix = (from, to) => T.MathUtils.lerp(from, to, reading);
+      framing += (aim-framing) * (motion.matches ? 1 : 1-Math.exp(-delta/190));
+      lens += (frameZoom-lens)*(motion.matches ? 1 : 1-Math.exp(-delta/190));
+      if (Math.abs(aim-framing)>.001 || Math.abs(lens-frameZoom)>.001) again = true;
+      const pan = framing * (1-reading) * (1-T.MathUtils.smoothstep(Math.abs(wrap(angles.lng)),.25,1));
+      const yaw = wrap(angles.lng) + .115*pan;
+      city.rotation.set(mix(angles.lat, 1.27), mix(yaw, 0), 0, 'XYZ');
+      host.dataset.pitch = angles.lat.toFixed(3);
+      host.dataset.yaw = yaw.toFixed(3);
+      // At high elevation the long edge sweeps across the vertical axis.
+      // Fit the rotated cover and the lifted cutouts without changing the initial framing.
+      const across = Math.abs(Math.sin(yaw)), along = Math.abs(Math.cos(yaw));
+      const depth = (4.15 * across + 2.48 * along) * Math.sin(angles.lat);
+      const top = Math.max(depth, 4.05 * Math.cos(angles.lat) +
+        (3.65 * across + 1.06 * along) * Math.sin(angles.lat));
+      const bottom = depth + .29 * Math.cos(angles.lat);
+      const fit = Math.min(width / mix(Math.max(9.35, 8.6 * along + 5.3 * across), 8.8),
+        height / (mix(Math.max(6, top + bottom + .48), 5.8) + 1.55 * arch)) / scale;
+      const zoom = T.MathUtils.lerp(angles.zoom * lens, 1, T.MathUtils.smoothstep(flip, 0, .34));
+      city.scale.setScalar(fit * zoom * (1 - 0.16 * remaining));
+      const base = (-1.37 - remaining * 1.6) * fit * zoom - Math.max(0, height * .45 / scale - 2.7 * fit);
+      const orbit = T.MathUtils.smoothstep(Math.max(across, Math.abs(angles.lat - .42), 1 - Math.cos(yaw)), .1, .48);
+      const center = T.MathUtils.lerp(base, (bottom - top) * .5 * fit * zoom, orbit);
+      city.position.set(-.29 * pan * fit, mix(center, -.12 * fit) - .74 * fit * arch, 0);
+      if (city.userData.open(t, flip, motion.matches ? 1 : 1 - Math.exp(-delta / 115))) again = true;
       if (t < 1) again = true;
     }
     renderer.render(scene, camera);
-    if (city && cityPin) {
-      const p = cityPoint.clone().applyMatrix4(city.matrixWorld);
-      const x = width / 2 + p.x * scale,
-        y = height / 2 - p.y * scale;
-      cityPin.hidden = x < 40 || x > width - 40 || y < 46 || y > height - 15;
-      cityPin.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    if (city) {
+      projectIndex();
+      projectScenes();
     }
     if (globe && !region) {
       const used = [];
@@ -153,11 +250,15 @@ function stage(host, setStatus, raster, raw) {
           y > (active ? 102 : 38) &&
           y < height - 22 &&
           !used.some(
-            (p) => Math.abs(x - p.x) < (p.active ? 48 : 81) && Math.abs(y - p.y) < (p.active ? 55 : 36),
+            (p) => p.active
+              ? (x > p.x - 216 && x < p.x + 65 && y > p.y - 126 && y < p.y - 8) ||
+                (Math.abs(x - p.x) < 48 && Math.abs(y - p.y) < 55)
+              : Math.abs(x - p.x) < 81 && Math.abs(y - p.y) < 36,
           );
         el.hidden = !show;
         if (show) {
           used.push({ x, y, active });
+          if (active) el.classList.toggle('inset-print', x < (width <= 760 ? 115 : 142));
           el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
         }
       }
@@ -191,10 +292,15 @@ function stage(host, setStatus, raster, raw) {
     const [a, b] = contacts.values();
     return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
   };
-  canvas.onpointerdown = (e) => {
+  // Dragging over a paper clipping rotates the diorama just like the page beneath it.
+  let paperDrag = false;
+  host.onpointerdown = (e) => {
+    if (!e.target.matches('canvas, .scene-hit')) return;
+    paperDrag = false;
+    if (flip || destination) return;
     if (e.pointerType === 'touch' && contacts.size < 2) {
       contacts.set(e.pointerId, e);
-      canvas.setPointerCapture(e.pointerId);
+      e.target.setPointerCapture(e.pointerId);
       if (contacts.size === 2) {
         drag = null;
         return;
@@ -203,26 +309,29 @@ function stage(host, setStatus, raster, raw) {
     if (e.button !== 0 || !e.isPrimary) return;
     target.lng = angles.lng;
     idleAt = performance.now() + 9000;
-    canvas.setPointerCapture(e.pointerId);
+    e.target.setPointerCapture(e.pointerId);
     drag = { x: e.clientX, y: e.clientY, ...angles };
   };
-  canvas.onpointermove = (e) => {
+  host.onpointermove = (e) => {
     if (contacts.has(e.pointerId)) {
       const previous = contacts.size === 2 ? span() : 0;
       contacts.set(e.pointerId, e);
       if (previous) return zoom(span() / previous);
     }
     if (!drag || !e.isPrimary) return;
+    if (region && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) paperDrag = true;
     const radius = region || !globe ? scale * angles.zoom : globe.root.scale.x * scale;
     target.lng = drag.lng + ((e.clientX - drag.x) * (region ? 1 : -1)) / radius;
-    target.lat = clamp(drag.lat + (e.clientY - drag.y) / radius, region ? 0.13 : -1.57, region ? 1.38 : 1.57);
+    const pitch = drag.lat + (e.clientY - drag.y) / radius;
+    target.lat = region ? clamp(pitch, .13, Math.PI / 2) : clamp(pitch, -1.57, 1.57);
     wake();
   };
-  canvas.onlostpointercapture = (e) => {
+  host.onlostpointercapture = (e) => {
     contacts.delete(e.pointerId);
     drag = null;
   };
   function zoom(factor) {
+    if (flip || destination) return;
     idleAt = performance.now() + 8000;
     target.zoom = clamp(target.zoom * factor, 0.78, region ? 1.75 : 5);
     wake();
@@ -237,9 +346,9 @@ function stage(host, setStatus, raster, raw) {
     contacts.clear();
     idleAt = performance.now() + 8000;
     if (!keepZoom) target.zoom = 1;
-    const lat = region ? 0.52 : clamp((focus?.lat ?? 42) - 9, -80, 80) * rad;
-    const lng = region ? -0.39 : ((focus?.lng ?? 0) - 14) * rad;
-    target.lng = angles.lng + wrap(lng - angles.lng);
+    const lat = region ? 0.42 : clamp((focus?.lat ?? 42) - 9, -80, 80) * rad;
+    const lng = region ? -0.08 : ((focus?.lng ?? 0) - 14) * rad;
+    target.lng = region ? lng : angles.lng + wrap(lng - angles.lng);
     target.lat = lat;
     wake();
   }
@@ -263,16 +372,28 @@ function stage(host, setStatus, raster, raw) {
       }
     });
   return {
-    update(next, event, marks) {
+    update(next, event, marks, neighbourhood, shot) {
+      aim = shot;
+      frameZoom = next === 'london' ? londonShots[event.id]?.zoom ?? 1 : 1;
+      if (next !== region || motion.matches) framing = aim;
+      const changed = selected !== event.id || clips.some((item,i) => item !== neighbourhood[i]) ||
+        clips.length !== neighbourhood.length;
+      clips = neighbourhood;
+      selected = event.id;
       const location = event.site;
-      if (next) {
-        cityPin = host.querySelector('.local-pin');
-        cityPoint = localPoint(event);
-      }
       pins = marks;
       const moved = focus?.id !== location?.id;
       focus = location;
       if (next !== region) {
+        destination = flip = 0;
+        const tab = host.querySelector('.turn-page');
+        if (tab) tab.style.visibility = 'hidden';
+        collapsing = false;
+        const request = ++cityRequest;
+        delete host.dataset.folio;
+        delete host.dataset.page;
+        const index = host.querySelector('.region-nav');
+        if (index) index.style.visibility = 'hidden';
         duration = region ? 460 : 1050;
 
         region = next;
@@ -286,16 +407,19 @@ function stage(host, setStatus, raster, raw) {
         }
         if (region) {
           setStatus(cityLoading);
-          loader(10, cityLoading);
-          const request = ++cityRequest;
+          // The suitcase already opened on startup. Keep the folding paper visible.
+          if (!globe) loader(10, cityLoading);
+
           import('./city.js')
-            .then(async ({ createCity }) => {
+            .then(async ({ createCity, loadPlate }) => {
               if (closed || request !== cityRequest || next !== region) return;
-              loader(65, cityLoading);
-              await paint();
+              if (!globe) loader(65, cityLoading);
+              const plate = await loadPlate(next);
               if (request !== cityRequest) return;
               if (closed || next !== region || city) return;
-              city = createCity(region);
+              city = createCity(location, plate);
+              refreshScenes();
+              host.dataset.folio = next;
               entrance = performance.now();
               scene.add(city);
               loader(100, '区域就绪');
@@ -323,7 +447,38 @@ function stage(host, setStatus, raster, raw) {
           { duration: motion.matches ? 0 : 550 },
         );
       } else if (moved) reset(!region && target.zoom > 1.2);
+      else if (changed && city) refreshScenes();
       wake();
+    },
+    didDrag: () => paperDrag,
+    turn() {
+      if (!city || collapsing || flip !== destination) return;
+      destination = 1 - destination;
+      turnTime = performance.now();
+      wake();
+    },
+    fold() {
+      if (!city || motion.matches) return;
+      const start = performance.now();
+      collapsing = true;
+      projectScenes();
+      const book = city;
+      const progress = Math.min(1, (start - entrance) / duration);
+      const size = book.scale.x, y = book.position.y;
+      return new Promise(resolve => {
+        function close(now) {
+          if (closed || city !== book) return resolve(false);
+          const t = Math.min(1, (now - start) / 440);
+          book.userData.open(progress * (1 - t), flip);
+          book.scale.setScalar(size * (1 - .4 * t*t));
+          book.position.y = y - t*t*1.8;
+          renderer.render(scene, camera);
+          projectIndex();
+          if (t < 1) requestAnimationFrame(close);
+          else resolve(true);
+        }
+        requestAnimationFrame(close);
+      });
     },
     reset,
 
@@ -336,27 +491,24 @@ function stage(host, setStatus, raster, raw) {
       sun.shadow.dispose();
       renderer.dispose();
       clearInterval(idleTimer);
-      host.onwheel = null;
+      host.onpointerdown = host.onpointermove = host.onlostpointercapture = host.onwheel = null;
       canvas.remove();
     },
   };
 }
 
-// Schematic positions on the two dioramas. Events sharing coordinates share a pin.
-function localPoint({ site, lat, lng }) {
-  if (site.id === 'london') {
-    if (lng < -0.3) return new T.Vector3(-2.7, 0.4, -1.3);
-    if (lat > 51.515) return new T.Vector3(2.2, 0.4, -1.25);
-    if (lat > 51.51) return new T.Vector3(0.8, -0.4, 0.15);
-    return new T.Vector3(-0.36, -0.62, 0.08);
-  }
-  return new T.Vector3(clamp((lng + 87.7) * 41, -3.1, 3.1), -0.45, clamp((41.91 - lat) * 72, -1.2, 1.75));
+// Some catalogue dates order the story, while the prose gives the era on the page.
+function storyYear(event) {
+  const year = event.description?.match(/^([〇零一二三四五六七八九]{4})年/)?.[1];
+  return year?.replace(/./g, c => '〇一二三四五六七八九'.indexOf(c === '零' ? '〇' : c))
+    ?? event.date?.match(/\d{4}/)?.[0];
 }
 
-export function Stage({ event, region, places, choose, leave, raster }) {
+export function Stage({ event, region, all, chapters, events, groupId, choose, enter, places, openChapter, leave, raster, quiet, reading }) {
   const [useMap, setUseMap] = useState(false);
   const host = useRef(null),
     api = useRef(null);
+  const folding = useRef(false);
   const [status, setStatus] = useState(globeLoading);
   useEffect(() => {
     try {
@@ -370,23 +522,72 @@ export function Stage({ event, region, places, choose, leave, raster }) {
     return () => api.current?.destroy();
   }, [useMap, raster]);
   const city = region ? event.site.id : null;
+  const pages = city ? siteChapters(all, chapters, city) : [];
+  const route = city ? sceneRoute(events,event,groupId) : [];
+  const step = route.indexOf(event);
+  const take = city === 'london' ? londonShots[event.id] : null;
+  const shot = take?.pan ?? (route.length < 2 ? 0 : -Math.cos(Math.PI * step / Math.min(5,route.length-1)));
+  const neighbours = city ? sceneWindow(events, event, groupId) : [];
   useEffect(() => {
-    const marks = Array.from(host.current.querySelectorAll('.pin'), (el) => {
-      const p = places.get(el.dataset.site).site;
-      return { el, point: onSphere(p.lat, p.lng, 1.014), active: p.id === event.site?.id };
-    }).sort((a, b) => Number(b.active) - Number(a.active));
-    api.current?.update(city, event, marks);
-  }, [city, event, places, useMap]);
+    const marks = city ? []
+      : Array.from(host.current.querySelectorAll('.pin'), (el) => {
+          const p = places.get(el.dataset.site).site;
+          return { el, point: onSphere(p.lat, p.lng, 1.014), active: p.id === event.site?.id };
+        }).sort((a, b) => Number(b.active) - Number(a.active));
+    api.current?.update(city, event, marks, neighbours, shot);
+  }, [city, event, places, useMap, raster, events, groupId]);
+  async function closeFolio() {
+    if (folding.current) return;
+    folding.current = true;
+    const done = await api.current?.fold();
+    folding.current = false;
+    if (done !== false) leave();
+  }
+  useEffect(() => {
+    if (!city || quiet) return;
+    function key(e) {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        closeFolio();
+      }
+    }
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [city, quiet, leave]);
   return (
     <section className="stage" aria-label={region ? '区域模型' : '世界地球仪'}>
       <div className="room">
         <div className="desk-frame" aria-hidden="true" />
         <div className="viewport" ref={host}>
-          {region && (
-            <span hidden className="local-pin">
-              <i>{event.title}</i>
-            </span>
+          {pages.length > 0 && (
+            <button type="button" className="turn-page"
+              onClick={() => api.current?.turn()} />
           )}
+          {pages.length > 0 && (
+            <div className="region-nav"  role="group" aria-label={event.site.name + '相关章节'}>
+              {pages.map(({ group, start }) => (
+                <button
+                  key={group.id}
+                  aria-pressed={event.groups.includes(group)}
+                  onClick={() => openChapter(group, start)}
+                >
+                  {chapterTitle(group.name)}
+                </button>
+              ))}
+            </div>
+          )}
+          {take?.weather && <div className={'up-rain '+take.weather} aria-hidden="true">
+            {Array.from({length:56},(_,i)=><i key={i} style={{left:(i*37)%100+'%',animationDelay:-i*.27+'s',animationDuration:1.2+(i%9)*.14+'s'}}/>)}
+          </div>}
+          {city && <Thread key={city+':'+route[0]?.id} route={route} step={step} choose={choose} />}
+          {neighbours.map(item => (
+            <button key={item.id} className="scene-hit" hidden data-event={item.id}
+              aria-label={'查看场景 · ' + item.title} aria-pressed={item === event}
+              title={item.title + ' · ' + item.date}
+              onClick={e => {
+                if (!e.detail || !api.current?.didDrag()) choose(item);
+              }} />
+          ))}
           {!region &&
             Array.from(places.values(), (e) => (
               <button
@@ -395,19 +596,27 @@ export function Stage({ event, region, places, choose, leave, raster }) {
                 className="pin"
                 data-site={e.site.id}
                 aria-pressed={event.site?.id === e.site.id}
-                onClick={() => {
-                  choose(e);
-                  if (event.site === e.site) api.current?.reset();
-                }}
+                aria-label={'进入区域 · ' + e.site.name}
+                onClick={() => enter(e)}
               >
                 <span>
                   {e.site.name}
-                  {event.site?.id === e.site.id && <small>{e.site.en}</small>}
+                  {event.site?.id === e.site.id && <>
+                    <small>{e.site.en}</small>
+                    <em className="globe-print" key={event.id}>
+                      {event.image && <img alt="" src={event.image} />}
+                      <strong>{event.title}</strong>
+                    </em>
+                  </>}
                 </span>
               </button>
             ))}
         </div>
-        <Desk region={region} site={event.site} />
+        <Desk
+          region={region}
+          site={event.site}
+          context={{ quiet: !!region || quiet, reading, eventId: event.id, year: storyYear(event) }}
+        />
       </div>
       {status && status !== globeLoading && status !== cityLoading && (
         <div className="stage-status" role="status">
@@ -415,7 +624,7 @@ export function Stage({ event, region, places, choose, leave, raster }) {
         </div>
       )}
       {region && (
-        <Button variant="outline" startIcon="←" className="leave" onClick={leave}>
+        <Button variant="outline" startIcon="←" className="leave" onClick={closeFolio}>
           返回地球仪
         </Button>
       )}
@@ -442,4 +651,32 @@ export function Stage({ event, region, places, choose, leave, raster }) {
       </div>
     </section>
   );
+}
+
+
+// Art direction for the bundled prologue only. Never changes map coordinates.
+const londonShots = {
+  ev_jurk20bt: {pan:-1,zoom:.96},
+  ev_jurkirrd: {pan:-.51,zoom:1.035},
+  ev_66rblaz: {pan:.12,zoom:1.01},
+  ev_66r7gbz: {pan:.69,zoom:1.04},
+  ev_66raee9: {pan:1,zoom:.98,weather:'storm'},
+  ev_4ofg1m8w: {pan:.12,zoom:.93,weather:'reverse'},
+};
+
+function Thread({route,step,choose}) {
+  const start=Math.max(0,Math.min(step-3,route.length-7));
+  const visible=route.slice(start,start+7);
+  const x=i=>visible.length===1?50:100*i/(visible.length-1);
+  return <div className="story-thread" role="group" aria-label="本章在此地的事件"
+    style={{'--progress':x(step-start)+'%'}}>
+    {visible.length>1 && <div className="filament"><i/></div>}
+    {visible.map((item,i)=><button key={item.id} type="button"
+      style={{left:x(i)+'%'}} data-past={i+start<step}
+      aria-current={i+start===step?'step':undefined}
+      aria-label={(i+start+1)+' / '+route.length+' · '+item.title}
+      title={item.title} onClick={()=>choose(item)}>
+      {String(i+start+1).padStart(2,'0')}
+    </button>)}
+  </div>
 }

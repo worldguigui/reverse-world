@@ -43,7 +43,7 @@
   align-items: center;
   color: #35291f;
   background: linear-gradient(115deg, #f6ecd4, #e4d6ba);
-  font: 15px/1.65 var(--serif);
+  font: 15px/1.65 var(--au-font-family-editorial, system-ui);
   letter-spacing: 0.03em;
   padding: 12px 10px 12px 16px;
   border: 1px solid #80694c;

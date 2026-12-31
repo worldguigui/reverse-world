@@ -13,12 +13,25 @@ export function loadingCase() {
   el.className = 'atlas-case';
   el.setAttribute('role', 'progressbar');
   el.setAttribute('aria-label', '装载图志');
+  const pair = (part) =>
+    ['left', 'right'].map((side) => '<div class="case-' + part + ' ' + side + '"><b></b></div>').join('');
   el.innerHTML =
-    '<div class="case-interior"></div><div class="case-rim"></div>' +
-    '<div class="case-front"><svg viewBox="0 0 665 205" aria-hidden="true">' +
-    '<defs><clipPath id="handle-cut"><path d="M54 190 Q96 180 54 118 C12 68 57 -2 142 35 Q226 90 278 40 L283 60 Q303 43 312 61 Q333 24 361 60 Q381 43 392 60 L396 41 Q451 104 519 54 C595 12 672 90 600 146 Q579 164 578 201 L545 201 Q559 178 541 151 Q527 123 560 124 Q575 66 481 109 L435 122 Q393 91 336 101 Q293 92 231 113 C176 87 116 44 107 106 Q145 118 116 164 L125 197Z"/></clipPath></defs>' +
-    '<image href="./atlas/vertin-case.png" x="-930" y="-65" width="2622" height="1911" clip-path="url(#handle-cut)"/></svg></div>' +
-    '<div class="case-lid"><div class="case-face"><img alt="" src="./atlas/vertin-case.png"/></div><div class="case-upper-edge"></div><div class="case-lining"></div></div>' +
+    '<div class="case-interior"></div><div class="case-rim">' +
+    pair('hinge') +
+    '</div>' +
+    '<div class="case-front">' +
+    pair('catch') +
+    '<svg viewBox="0 0 420 112" aria-hidden="true">' +
+    '<defs><linearGradient id="sole" x2="0" y2="1"><stop stop-color="#1d0e0c"/><stop offset=".5" stop-color="#673e30"/><stop offset=".85" stop-color="#49251c"/><stop offset="1" stop-color="#251519"/></linearGradient>' +
+    '<linearGradient id="link"><stop stop-color="#714327"/><stop offset=".27" stop-color="#f2d3a0"/><stop offset=".6" stop-color="#956339"/><stop offset=".9" stop-color="#e4ba7f"/><stop offset="1" stop-color="#55371f"/></linearGradient>' +
+    '<g id="anchor"><rect x="12" y="5" width="70" height="27" rx="6" fill="url(#link)"/><rect x="15" y="8" width="64" height="21" rx="4" fill="#56372b"/><circle cx="23" cy="17" r="3" fill="#d7ae75"/><circle cx="71" cy="17" r="3" fill="#d7ae75"/><rect x="33" y="17" width="28" height="32" rx="8" fill="none" stroke="url(#link)" stroke-width="7"/></g>' +
+    '<path id="grip" d="M47 42 C49 92 111 86 210 86 S371 92 373 42" fill="none"/></defs>' +
+    '<use href="#anchor"/><use href="#anchor" transform="translate(326 0)"/>' +
+    '<use href="#grip" stroke="#1e1010" stroke-width="41"/><use href="#grip" stroke="url(#sole)" stroke-width="36"/>' +
+    '<path d="M36 43 C39 103 103 98 210 98 S381 103 384 43 M58 43 C62 80 114 74 210 74 S358 80 362 43" fill="none" stroke="#c29765" stroke-width="1.6" stroke-dasharray="5 4"/></svg></div>' +
+    '<div class="case-lid"><div class="case-face"><img alt="" src="./atlas/vertin-case.png"/></div><div class="case-upper-edge">' +
+    pair('latch') +
+    '</div><div class="case-lining"></div></div>' +
     '<div class="case-progress"><span></span><em></em></div>';
   document.body.append(el);
   // Rectify the photographed lid corners (104,85), (728,94), (726,553), (81,551).
@@ -64,6 +77,7 @@ export function loadingCase() {
       const x = Math.max(0, Math.min(1, (progress - from) / (to - from)));
       return x * x * (3 - 2 * x);
     };
+    el.style.setProperty('--unlock', phase(5, 16));
     const open = phase(16, 80);
     const enter = phase(79, 100);
     el.style.setProperty('--turn', startAngle + 70 * open + 'deg');

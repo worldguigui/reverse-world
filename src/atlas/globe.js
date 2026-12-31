@@ -66,7 +66,10 @@ function meridian() {
   );
   ctx.fillStyle = gold;
   ctx.fillRect(-1024, -1024, 2048, 2048);
-  ctx.font = 'bold 19px Georgia';
+  const family = getComputedStyle(document.documentElement)
+    .getPropertyValue('--au-font-family-numeric')
+    .trim();
+  ctx.font = 'bold 19px ' + (family || 'system-ui');
   ctx.fillStyle = '#322111';
   ctx.textAlign = 'center';
   for (let i = 0; i < 360; i++) {

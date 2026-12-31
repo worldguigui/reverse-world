@@ -1,203 +1,406 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Local coordinates are deliberately architectural, independent of globe scale.
-export function createCity(id) {
-  const london = id === 'london',
-    model = new T.Group(),
-    parts = [];
-  let seed = 63;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const stone = 0xd8bb88,
-    gold = 0xbf904f,
-    ink = 0x393735,
-    water = 0x356668,
-    light = 0xffdc88;
-  function add(g, x, y, z, c, angle = 0) {
-    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
-    const color = new T.Color(c),
-      rgb = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < rgb.length; i += 3) color.toArray(rgb, i);
-    g.setAttribute('color', new T.BufferAttribute(rgb, 3));
-    g.rotateY(angle);
-    g.translate(x, y, z);
-    parts.push(g);
+// Atlas cells are arranged in two columns, three rows per sheet.
+const plates = ['london', 'chicago', 'vienna', 'paris', 'island', 'don',
+  'wales', 'mons', 'paulo', 'ushuaia', 'south', 'archive'];
+
+export function plateIndex(site) {
+  const i = plates.indexOf(site);
+  return i < 0 ? plates.length - 1 : i;
+}
+
+export async function loadPlate(site) {
+  const index = plateIndex(site);
+  const image = new Image();
+  image.src = './atlas/folio-' + Math.floor(index / 6) + '.png';
+  await image.decode();
+  const w = Math.floor(image.width / 2), h = Math.floor(image.height / 3);
+  const ctx = surface(w, h);
+  ctx.drawImage(image, index % 2 * w, Math.floor(index % 6 / 2) * h, w, h, 0, 0, w, h);
+  // Remove the printer's registration colour before mipmapping the cut edges.
+  const pixels = ctx.getImageData(0, 0, w, h);
+  const rgba = pixels.data;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const spill = Math.min(rgba[i], rgba[i + 2]) - rgba[i + 1];
+    if (spill > 90) rgba[i + 3] = 0;
+    else if (spill > 28) rgba[i + 2] = rgba[i + 1];
   }
-  const box = (x, y, z, w, h, d, c, angle) => add(new T.BoxGeometry(w, h, d), x, y, z, c, angle);
-  const spire = (x, y, z, r, h, c) => add(new T.ConeGeometry(r, h, 4), x, y + h / 2, z, c, Math.PI / 4);
-  const post = (x, y, z, r, h, c) => add(new T.CylinderGeometry(r, r, h, 10), x, y + h / 2, z, c);
-  // Stepped plinth, river, embankments and streets.
-  for (const [y, w, d, c] of [
-    [-0.28, 8.12, 5.76, ink],
-    [-0.21, 8.2, 5.83, gold],
-    [-0.14, 8.08, 5.7, 0x583a25],
-    [-0.07, 8, 5.6, water],
-  ])
-    box(0, y, 0, w, 0.075, d, c);
-  for (let i = 0; i < 180; i++)
-    box(
-      rand() * 7.7 - 3.85,
-      -0.028,
-      rand() * 1.45 - 0.56,
-      0.04 + rand() * 0.18,
-      0.005,
-      0.012,
-      rand() > 0.5 ? 0x73988b : 0xb8af83,
-    );
-  for (const [z, d] of [
-    [-1.7, 2.2],
-    [1.9, 1.8],
-  ]) {
-    box(0, 0.03, z, 8, 0.16, d, 0x9b8666);
-    box(0, 0.12, z, 8, 0.04, d, 0x79756a);
-    box(0, 0.165, z + (z < 0 ? 1 : -1) * (d / 2 - 0.055), 8, 0.06, 0.11, stone);
-    for (let j = 0; j < 20; j++) {
-      const x = j * 0.4 - 3.8;
-      post(x, 0.16, z < 0 ? -0.72 : 1.12, 0.012, 0.2, ink);
-      box(x, 0.38, z < 0 ? -0.72 : 1.12, 0.05, 0.06, 0.05, light);
-    }
-  }
-  const walls = [0xa48368, 0xb38c65, 0x98715c, 0x855a41, 0xd5b992, 0xb9ad8e];
-  function block(x, z, w, d, h, c) {
-    box(x, 0.14 + h / 2, z, w, h, d, c);
-    box(x, h + 0.15, z, w + 0.04, 0.06, d + 0.04, stone);
-    const floors = Math.max(2, Math.floor(h / 0.2)),
-      cols = Math.max(2, Math.floor(w / 0.13));
-    for (let j = 0; j < floors; j++)
-      for (let i = 0; i < cols; i++)
-        box(
-          x + w * ((i + 0.5) / cols - 0.5),
-          0.14 + ((j + 0.5) * h) / floors,
-          z + d / 2,
-          (w / cols) * 0.53,
-          (h / floors) * 0.57,
-          0.016,
-          rand() > 0.82 ? light : ink,
-        );
-    for (let j = 0; j < floors; j++)
-      for (let i = 0; i < 3; i++)
-        box(
-          x - w / 2,
-          0.14 + ((j + 0.5) * h) / floors,
-          z + d * (i - 1) * 0.3,
-          0.014,
-          (h / floors) * 0.6,
-          d * 0.14,
-          ink,
-        );
-    if (london) {
-      const roof = new T.CylinderGeometry(0.35, 0.71, 0.21, 4).rotateY(Math.PI / 4).scale(w, 1, d);
-      box(x, h + 0.235, z, 0.84 * w, 0.15, d * 0.75, 0x465356);
-      add(roof, x, h + 0.26, z, 0x455154);
-      box(x + w * 0.32, h + 0.4, z, 0.07, 0.24, 0.08, 0x754533);
-    } else {
-      box(x, h + 0.24, z, w * 0.76, 0.14, d * 0.8, 0x766358);
-      box(x, h + 0.36, z, w * 0.5, 0.12, d * 0.5, stone);
-    }
-  }
-  for (let i = 0; i < 10; i++) {
-    const x = i * 0.78 - 3.51;
-    block(x, -2.32, 0.68, 0.72, london ? 0.44 + rand() * 0.59 : 0.7 + rand() * 1.7, walls[i % 6]);
-    if (!london || Math.abs(x) > 1.96)
-      block(x, -1.32, 0.64, 0.61, 0.36 + rand() * (london ? 0.55 : 1.22), walls[(i + 1) % 6]);
-    if ((i < 3 || i > 6) && i !== 8) block(x, 2.28, 0.67, 0.75, 0.33 + rand() * 0.4, walls[(i + 3) % 6]);
-  }
-  if (london) {
-    // Palace, pinnacles, four clock dials, belfry, gilt finial.
-    box(0.25, 0.59, -1.32, 2.7, 0.9, 0.51, 0xb89058);
-    box(0.25, 1.08, -1.32, 2.78, 0.09, 0.6, stone);
-    for (let j = 0; j <= 20; j++) {
-      const x = -1.1 + 0.135 * j;
-      box(x, 0.62, -1.054, 0.064, 0.66, 0.03, ink);
-      box(x, 0.6, -1.036, 0.016, 0.68, 0.019, stone);
-      if (j % 4 === 0) {
-        box(x, 0.72, -1.04, 0.067, 1.17, 0.094, stone);
-        spire(x, 1.31, -1.04, 0.065, 0.2, ink);
+  ctx.putImageData(pixels, 0, 0);
+  return ctx.canvas;
+}
+
+function surface(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return canvas.getContext('2d');
+}
+
+// The irregular tear is shared by both sides of each cut.
+function cutLayers(image, seed, london) {
+  const { width: w, height: h } = image;
+  const seams = [0.61, 0.82].map((level, j) =>
+    Array.from({ length: w }, (_, x) => Math.floor(h * level +
+      (london && j === 1 ? -44 * Math.exp(-(((x - 250) / 68) ** 2)) : 0) +
+      21 * Math.sin(x / 90 + j) + 3 * Math.sin(x / 12) + 2 * Math.sin(x * 24.7 + seed))));
+  return [0, 1, 2].map((layer) => {
+    const ctx = surface(w, h);
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, w, h);
+    for (let x = 0; x < w; x++) {
+      const top = seams[layer - 1]?.[x] ?? 0;
+      const bottom = seams[layer]?.[x] ?? h;
+      for (let y = 0; y < h; y++) {
+        const i = 4 * (y * w + x);
+        if (y < top || y >= bottom + 30) pixels.data[i + 3] = 0;
+        else if (layer && y < top + 1) pixels.data.set([255, 233, 190], i);
       }
     }
-    const x = -1.42,
-      z = -1.13;
-    box(x, 1.34, z, 0.5, 2.4, 0.5, 0xba955b);
-    for (const k of [-1, 1])
-      for (const v of [-1, 1]) {
-        box(x + k * 0.235, 1.34, z + v * 0.235, 0.064, 2.4, 0.064, stone);
-        spire(x + k * 0.235, 2.54, z + v * 0.235, 0.055, 0.29, gold);
+    ctx.putImageData(pixels, 0, 0);
+    return ctx.canvas;
+  });
+}
+
+// A pair of bookplates, printed on the reverse of the city spread.
+function frontispiece(ctx, site, plate) {
+  const gold = '#906234', ink = '#39281c', red = '#773829';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = gold;
+  ctx.lineWidth = 2;
+  for (const x of [384, 1152]) {
+    ctx.strokeRect(x - 342, 40, 684, 816);
+    ctx.strokeRect(x - 334, 48, 668, 800);
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      ctx.save();
+      ctx.translate(x + dx * 334, 448 + dy * 400);
+      ctx.scale(-dx, -dy);
+      ctx.fillStyle = gold;
+      for (let axis = 0; axis < 2; axis++) {
+        ctx.beginPath();
+        ctx.moveTo(0, 104);
+        ctx.bezierCurveTo(4, 52, 56, 69, 38, 32);
+        ctx.bezierCurveTo(21, 3, 1, 47, 26, 42);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(35, 5, 62, 2);
+        ctx.quadraticCurveTo(29, 24, 0, 0);
+        ctx.fill();
+        ctx.transform(0, 1, 1, 0, 0, 0);
       }
-    for (const y of [0.35, 0.94, 1.55, 1.91, 2.48, 2.57]) box(x, y, z, 0.59, 0.06, 0.59, stone);
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      for (const [r, offset, c] of [
-        [0.216, 0.257, ink],
-        [0.177, 0.264, 0xffedba],
-      ]) {
-        add(new T.CircleGeometry(r, 32), x + Math.sin(a) * offset, 2.2, z + Math.cos(a) * offset, c, a);
-      }
-      for (const angle of [0.96, -1.12]) {
-        const hand = new T.BoxGeometry(0.017, 0.15, 0.018).translate(0, 0.068, 0).rotateZ(angle);
-        add(hand, x + Math.sin(a) * 0.273, 2.2, z + Math.cos(a) * 0.273, ink, a);
-      }
-    }
-    spire(x, 2.59, z, 0.435, 0.49, ink);
-    box(x, 3.02, z, 0.21, 0.28, 0.21, gold);
-    spire(x, 3.17, z, 0.21, 0.59, ink);
-    post(x, 3.67, z, 0.017, 0.23, gold);
-  } else {
-    block(-0.35, -1.22, 0.72, 0.64, 2.8, stone);
-    block(1.4, -1.22, 0.67, 0.6, 2.24, 0x807562);
-    for (const x of [-0.42, -0.27]) post(x, 3.28, -1.22, 0.014, 0.44, ink);
-  }
-  // Bridge deck with arches or a red steel truss.
-  const bx = 0.82;
-  box(bx, 0.224, 0.18, 0.75, 0.12, 2.3, 0x716754);
-  for (const s of [-1, 1]) {
-    const x = bx + s * 0.36,
-      c = london ? 0x6a9482 : 0x963e26;
-    box(x, 0.32, 0.18, 0.04, 0.08, 2.31, c);
-    for (let i = 0; i < 4; i++) {
-      const z = -0.54 + i * 0.49;
-      box(x, 0.07, z, 0.12, 0.32, 0.09, stone);
-      if (london)
-        add(
-          new T.TorusGeometry(0.233, 0.029, 6, 18, Math.PI).scale(1, 0.67, 1),
-          x,
-          0.027,
-          z + 0.245,
-          c,
-          Math.PI / 2,
-        );
-      else {
-        box(x, 0.6, 0.18, 0.04, 0.04, 1.99, c);
-        add(new T.BoxGeometry(0.04, 0.04, 0.58).rotateX((i % 2 ? 1 : -1) * 0.6), x, 0.46, z + 0.23, c);
-      }
+      ctx.restore();
     }
   }
-  box(bx, 0.41, 0.54, 0.23, 0.26, 0.46, 0x9c3421);
-  for (const y of [0.4, 0.49]) box(bx, y, 0.54, 0.24, 0.052, 0.468, 0x352f28);
-  for (let i = 0; i < 26; i++) {
-    const x = rand() * 7.65 - 3.8,
-      z = i % 2 ? 1.59 : 2.37;
-    if (Math.abs(x - 0.8) < 0.45 || (z > 2 && Math.abs(x) > 1.55)) continue;
-    post(x, 0.12, z, 0.025, 0.29, 0x5b4931);
-    add(
-      new T.IcosahedronGeometry(0.16 + rand() * 0.09, 0).scale(0.76, 1.14, 0.76),
-      x,
-      0.49,
-      z,
-      rand() > 0.4 ? 0x5f7047 : 0x9b7939,
-    );
+  function ornament(x, y, length) {
+    for (const mirror of [-1, 1]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(mirror, 1);
+      ctx.strokeStyle = gold;
+      ctx.fillStyle = red;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(0, 10);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.bezierCurveTo(75, -46, 68, 22, 34, 7);
+      ctx.bezierCurveTo(21, -2, 54, -9, 89, 0);
+      ctx.lineTo(length, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
-  for (const x of [-2.65, -0.36, 2.64]) {
-    const z = x < 0 ? 0.07 : 0.51;
-    box(x, 0.02, z, 0.62, 0.11, 0.19, ink);
-    box(x, 0.12, z, 0.36, 0.09, 0.17, stone);
-    post(x + 0.1, 0.17, z, 0.03, 0.15, ink);
+  // Fine rays and a sepia impression of this location's own silhouette.
+  ctx.save();
+  ctx.translate(384, 394);
+  ctx.strokeStyle = '#a17b4855';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 144; i++) {
+    ctx.rotate(Math.PI / 72);
+    ctx.beginPath();
+    ctx.moveTo(80, 0);
+    ctx.lineTo(i % 2 ? 210 : 222, 0);
+    ctx.stroke();
   }
-  const joined = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  const mesh = new T.Mesh(joined, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }));
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.position.y = -0.84;
-  model.add(mesh);
-  model.scale.setScalar(0.233);
-  return model;
+  ctx.strokeStyle = gold;
+  ctx.beginPath();
+  ctx.arc(0, 0, 192, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.filter = 'grayscale(1) sepia(.82) contrast(1.18)';
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(plate, -290, -184, 580, 388);
+  ctx.restore();
+  ctx.fillStyle = red;
+  ctx.font = '30px Georgia, serif';
+  ctx.fillText('A T L A S    ·    1 9 9 9', 384, 138);
+  ctx.fillStyle = ink;
+  ctx.font = '76px Georgia, serif';
+  ctx.fillText(site.en || site.name, 384, 658, 555);
+  ornament(384, 706, 205);
+  ctx.font = '40px SimSun, serif';
+  ctx.fillText([site.country, site.name].filter(Boolean).join('  ·  '), 384, 784, 520);
+  ctx.fillStyle = red;
+  ctx.font = 'italic 96px Georgia, serif';
+  ctx.fillText('Contents', 1152, 166);
+  ornament(1152, 206, 226);
+  ornament(1152, 808, 138);
+}
+
+function paper(site, seed, plate) {
+  const ctx = surface(1536, 896);
+  const wash = ctx.createLinearGradient(0, 0, 1536, 0);
+  for (const [x, c] of [[0,'#a77c4f'], [.05,'#dec59b'], [.42,'#f3e2bf'],
+    [.5,'#8a603f'], [.56,'#ead6af'], [.94,'#e6cba2'], [1,'#ac845b']]) wash.addColorStop(x,c);
+  ctx.fillStyle = wash;
+  ctx.fillRect(0,0,1536,896);
+  // Etched street blocks and contour lines on the endpaper.
+  ctx.save();
+  ctx.translate(768, 350);
+  ctx.rotate(-0.34);
+  ctx.strokeStyle = '#59422d4a';
+  for (let y = -800; y < 1000; y += 42) {
+    for (let x = -1000; x < 1000; x += 86) {
+      ctx.strokeRect(x + 29 * Math.sin(y / 180), y, 78, 35);
+      ctx.strokeRect(x + 29 * Math.sin(y / 180) + 4, y + 4, 70, 27);
+    }
+  }
+  ctx.restore();
+  for (let n = 0; n < 35; n++) {
+    ctx.beginPath();
+    for (let x = 0; x <= 1536; x += 8)
+      ctx.lineTo(x, 470 + n * 4 + 95 * Math.sin(x / 200 + seed + n / 90));
+    ctx.stroke();
+  }
+  if (plate) {
+    ctx.globalAlpha = .96;
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, 1536, 896);
+    ctx.globalAlpha = 1;
+    frontispiece(ctx, site, plate);
+    return ctx.canvas;
+  }
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#664f35';
+  for (const x of [28, 795]) {
+    ctx.strokeRect(x, 26, 712, 844);
+    ctx.strokeRect(x + 7, 33, 698, 830);
+  }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#382818';
+  ctx.font = 'bold 76px Georgia, serif';
+  ctx.fillText(site.en || site.name, 384, 799, 614);
+  ctx.fillStyle = '#7b2820';
+  ctx.font = 'bold 65px SimSun, serif';
+  const place = site.country ? site.country + '  ·  ' + site.name : site.name;
+  ctx.fillText(place, 1152, 797, 600);
+  return ctx.canvas;
+}
+
+// The exposed left and right pages stay on the book. One flexible leaf
+// carries the right half of the map on its face and the left index on its back.
+function bindPages(root, mesh, site, seed, plate) {
+  const map = paper(site, seed);
+  const index = paper(site, seed, plate);
+  const width = 3.965, depth = 4.59, strips = 48, rows = 8;
+  function half(image, side, moving = false) {
+    const ctx = surface(768, 896);
+    ctx.drawImage(image, side > 0 ? 768 : 0, 0, 768, 896, 0, 0, 768, 896);
+    const geometry = new T.PlaneGeometry(width, depth, strips, rows);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(side * width / 2, 0, 0);
+    const { position, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      position.setY(i, .105 * Math.sin(Math.abs(position.getX(i)) * .792));
+      if (moving && side < 0) uv.setX(i, 1 - uv.getX(i));
+    }
+    geometry.computeVertexNormals();
+    const page = mesh(root, geometry, 0xffffff, 0, moving ? .14 : .12, 0, ctx.canvas);
+    if (moving) {
+      page.material.side = side > 0 ? T.FrontSide : T.BackSide;
+      page.frustumCulled = false;
+    }
+    return page;
+  }
+  half(map, -1);
+  half(index, 1);
+  const front = half(map, 1, true);
+  const back = half(index, -1, true);
+  const pos = front.geometry.attributes.position;
+  back.geometry.setAttribute('position', pos);
+  back.geometry.setAttribute('normal', front.geometry.attributes.normal);
+  let last;
+  return (progress) => {
+    if (last === progress) return;
+    last = progress;
+    const angle = progress * Math.PI;
+    for (let row = 0; row <= rows; row++) {
+      let x = 0, y = 0;
+      for (let i = 0; i <= strips; i++) {
+        const u = i / strips;
+        // Integrate the tangent along each strip to bend without stretching.
+        const bend = Math.sin(angle) * (.95 * (.5 - u) + .22 * (row / rows - .5));
+        if (i) {
+          x += Math.cos(angle + bend) * width / strips;
+          y += Math.sin(angle + bend) * width / strips;
+        }
+        pos.setXY(row * (strips + 1) + i, x, y + .105 * Math.sin(u * Math.PI));
+      }
+    }
+    pos.needsUpdate = true;
+    front.geometry.computeVertexNormals();
+  };
+}
+
+// Traced profiles of the launch, embankment and street corner in the opening
+// chapter. Other locations use a torn newsprint edge in the same print stock.
+const profiles = {
+  ev_jurk20bt: [[0,138],[40,110],[46,60],[74,30],[126,12],[201,26],[239,85],[253,125],[305,147],[385,159],[434,120],[494,107],[540,113]],
+  ev_jurkirrd: [[0,43],[70,32],[122,8],[190,16],[266,41],[312,81],[379,134],[417,122],[427,34],[436,18],[447,102],[505,58],[540,36]],
+  ev_66rblaz: [[0,36],[95,15],[129,24],[143,8],[248,18],[264,35],[316,67],[324,97],[405,132],[419,102],[455,78],[466,34],[540,21]],
+};
+profiles.ev_66raee9 = profiles.ev_66rblaz;
+
+function printScene(ctx, item, image, active, fallback) {
+  const profile = image && profiles[item.id];
+  const rand = x => Math.abs(Math.sin(x * 931.14) % 1);
+  const seed = item.index + 1;
+  const edge = new Path2D();
+  let section = 1;
+  for (let x = 7; x < 534; x += 3) {
+    let y = 35 + 12*Math.sin(x*.032 + seed) + 16*Math.cos(x*.012);
+    if (profile) {
+      while (profile[section][0] < x) section++;
+      const [a, b] = profile[section-1], [c, d] = profile[section];
+      y = b + (d-b)*(x-a)/(c-a);
+    }
+    edge.lineTo(x, y + rand(seed+x)*10);
+  }
+  edge.lineTo(530, 279);
+  edge.lineTo(12, 279);
+  edge.closePath();
+  ctx.clearRect(0,0,540,330);
+  ctx.save();
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#f3dfb9';
+  ctx.stroke(edge);
+  ctx.fillStyle = '#dfcba7';
+  ctx.fill(edge);
+  ctx.clip(edge);
+  ctx.filter = active ? 'sepia(20%) saturate(118%) brightness(125%)' :
+    'grayscale(90%) sepia(60%) contrast(110%) brightness(116%)';
+  ctx.drawImage(image || fallback, 0, 0, 540, 280);
+  ctx.restore();
+  ctx.fillStyle = active ? '#792d22' : '#efe0be';
+  ctx.fillRect(12, 265, 518, 60);
+  ctx.fillStyle = active ? '#ffe6ba' : '#392719';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 40px KaiTi, SimSun, serif';
+  ctx.fillText(item.title, 271, 309, 464);
+}
+
+export function createCity(site, plate) {
+  const root = new T.Group();
+  const seed = Array.from(site.id).reduce((v, c) => v + c.codePointAt(0), 0);
+  function mesh(parent, geometry, color, x, y, z, image) {
+    const map = image ? new T.CanvasTexture(image) : null;
+    if (map) {
+      map.colorSpace = T.SRGBColorSpace;
+      map.anisotropy = 4;
+    }
+    const obj = new T.Mesh(geometry, new T.MeshStandardMaterial({
+      color, map, side: T.DoubleSide, alphaTest: 0.45, roughness: 0.89,
+    }));
+    obj.position.set(x,y,z);
+    obj.castShadow = obj.receiveShadow = true;
+    parent.add(obj);
+    return obj;
+  }
+  const cover = [0x27463e, 0x542729, 0x29384a][seed % 3];
+  mesh(root, new T.BoxGeometry(8.2,.16,4.85), cover,0,-.22,0);
+  for (const side of [-1,1]) {
+    for (let i = 0; i < 6; i++)
+      mesh(root,new T.BoxGeometry(3.97 - i*.01,.038,4.64 - i*.012),
+        i % 2 ? 0xd4b586 : 0x95704c,side*2,-.132 + i*.038,0);
+    for (const edge of [-1,1])
+      mesh(root,new T.BoxGeometry(.38,.19,.4),0xba8d45,side*3.93,-.21,edge*2.23);
+  }
+  const turn = bindPages(root, mesh, site, seed, plate);
+  mesh(root,new T.BoxGeometry(.22,.025,1.06),0x832429,0,.155,2.17);
+
+  const layers = cutLayers(plate, seed, site.id === 'london').map((image, i) => {
+    const hinge = new T.Group();
+    root.add(hinge);
+    hinge.position.set(0,.17, -1.06 + i*.86);
+    const h = 4.58;
+    // The front strips overlap in projection, with space between the paper leaves.
+    const leaf = mesh(hinge,new T.PlaneGeometry(7.57,h),0xffffff,0,h/2-.72+i*.26,0,image);
+
+    leaf.material.emissiveMap = leaf.material.map;
+    leaf.material.emissive.setScalar(.38);
+    return hinge;
+  });
+  // Keep the city and its camera in place when leafing through a chapter.
+  const scenes = Array.from({length: 3}, () => {
+    const hinge = new T.Group();
+    root.add(hinge);
+    const ctx = surface(540, 330);
+    const print = mesh(hinge, new T.PlaneGeometry(2.58, 1.58), 0xffffff, 0, .79, 0, ctx.canvas);
+    print.material.emissiveMap = print.material.map;
+    print.material.emissive.setScalar(.45);
+    hinge.visible = false;
+    return { hinge, print, ctx, lift: 0, target: 0 };
+  });
+  root.userData.scenes = scenes;
+  root.userData.display = (items, selected, images) => {
+    const previous = new Map(scenes.filter(s => s.id).map(s =>
+      [s.id, { x: s.hinge.position.x, lift: s.lift }]));
+    scenes.forEach((slot, i) => {
+      const item = items[i];
+      slot.id = item?.id;
+      if (!item) return;
+      const active = item.id === selected;
+      const position = i - (items.length - 1) / 2;
+      const before = previous.get(item.id);
+      slot.x = position * 2.34;
+      slot.lift = before?.lift ?? 0;
+      slot.hinge.position.set(before?.x ?? slot.x, .23, 1.22 - Math.abs(position)*.22);
+      slot.arrival = previous.size && !before ? 0 : 1;
+      slot.hinge.rotation.y = -position * .18;
+      slot.print.rotation.z = -position * .055;
+      slot.target = active ? 1 : 0;
+      printScene(slot.ctx, item, images[i], active, plate);
+      slot.print.material.map.needsUpdate = true;
+    });
+  };
+  root.userData.open = (t, flip = 0, speed = 1) => {
+    turn(T.MathUtils.smoothstep(flip, .34, 1));
+    const fold = T.MathUtils.smoothstep(flip, 0, .34);
+    t *= 1 - fold;
+    let moving = false;
+    for (const slot of scenes) {
+      const { hinge } = slot;
+      hinge.visible = !!slot.id && fold < 1;
+      if (!hinge.visible) continue;
+      slot.lift += (slot.target - slot.lift) * speed;
+      if (Math.abs(slot.target - slot.lift) > .002) moving = true;
+      hinge.position.x += (slot.x - hinge.position.x) * speed;
+      slot.arrival += (1 - slot.arrival) * speed;
+      if (Math.abs(slot.x - hinge.position.x) > .002 || slot.arrival < .998) moving = true;
+      const size = .84 + slot.lift * .25;
+      const progress = T.MathUtils.smoothstep(t, .35, 1);
+      hinge.rotation.x = (1-progress)*1.53 + .065;
+      hinge.scale.set(size, size * progress * slot.arrival * (1 - fold), size);
+    }
+    layers.forEach((hinge,i) => {
+      const progress = T.MathUtils.smoothstep(t, .12*i, .7+.1*i);
+      hinge.rotation.x = (1-progress)*1.53 + .045;
+      hinge.scale.y = (.48 + .52*progress) * (1 - fold);
+      hinge.visible = fold < 1;
+    });
+    return moving;
+  };
+  root.userData.open(0);
+  return root;
 }

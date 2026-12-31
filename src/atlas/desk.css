@@ -342,9 +342,7 @@
   right: calc(var(--edge) + min(12vw, 27cqh));
   transform: translateX(50%);
   bottom: 4%;
-  font:
-    10px Georgia,
-    serif;
+  font: 10px var(--au-font-family-numeric, system-ui);
   color: #e5ce99;
   text-shadow: 0 1px 3px black;
   text-decoration: none;

@@ -71,7 +71,6 @@ test('窄屏阅读时，筛选、地图标记和正文互不遮挡，区域返�
   await page.waitForSelector('.entries button');
   await page.click('.entries button');
   await page.waitForSelector('.clear-filter');
-  await page.click('.actions button:last-of-type');
   await page.waitForSelector('.reading .prose');
   await page.waitForSelector('.pin:not([hidden])');
   await page.waitForSelector('.reading img');
@@ -80,16 +79,14 @@ test('窄屏阅读时，筛选、地图标记和正文互不遮挡，区域返�
       const record = document.querySelector('.reading');
       const bounds = record.getBoundingClientRect();
       const filter = document.querySelector('.clear-filter').getBoundingClientRect();
-      const button = record.querySelector('.actions button').getBoundingClientRect();
       const body = record.querySelector('.leaf');
       body.scrollTop = body.scrollHeight;
-      const stamp = record.querySelector('.au-stamp').getBoundingClientRect();
       const pins = document.querySelectorAll('.pin:not([hidden]) span');
       return (
         filter.bottom <= bounds.top &&
-        button.bottom <= bounds.bottom &&
+        !record.querySelector('.actions') &&
         body.scrollTop > 0 &&
-        stamp.top >= body.getBoundingClientRect().bottom &&
+        bounds.height < innerHeight * 0.4 &&
         Array.from(pins).every((pin) => {
           const { left, top, width, height } = pin.getBoundingClientRect();
           const x = left + width / 2,
@@ -100,8 +97,8 @@ test('窄屏阅读时，筛选、地图标记和正文互不遮挡，区域返�
       );
     }),
   );
-  await page.click('.actions button');
-  await page.click('.actions button:first-of-type');
+  await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
+  await page.click('.pin[aria-pressed=true] span');
   await page.waitForSelector('.leave');
   const current = await page.$eval('.record h1', (el) => el.textContent);
   await page.click('.leave');
@@ -138,12 +135,56 @@ test('全屏手提箱打开后仅球体缩放，桌面保持固定，区域加�
     }),
   );
   await page.waitForSelector('.pin:not([hidden])');
-  await page.click('.actions button:first-of-type');
-  await page.waitForSelector('.local-pin');
+  await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
+  await page.click('.pin[aria-pressed=true] span');
+  await page.waitForSelector('[data-folio]');
   await page.waitForSelector('.atlas-case[aria-valuenow="100"]');
-  assert.match(await page.$eval('.atlas-case', (el) => el.textContent), /区域就绪/);
+  await page.waitForFunction(() => document.querySelector('.atlas-case.complete')?.textContent.includes('区域就绪'));
+  assert.equal(await page.$('.local-pin'), null);
+  const title = () => page.$eval('.record h1', (el) => el.textContent);
+  const folio = () => page.$eval('[data-folio]', el => el.dataset.folio);
+  const initialPage = await folio();
+  const first = await title();
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual(await title(), first);
+  assert.equal(await folio(), initialPage);
+  const scene = '.scene-hit[aria-label="查看场景 · 星锑逃走"]';
+  await page.waitForSelector(scene, {visible:true});
+  await page.click(scene);
+  await page.waitForFunction(() => document.querySelector('.record h1').textContent === '星锑逃走');
+  assert.equal(await folio(), initialPage);
+  assert.equal(await page.$eval('.region-nav', el => getComputedStyle(el).visibility), 'hidden');
+  await page.waitForSelector('[data-page="map"]');
+  assert.equal(await page.$eval('.turn-page', el => el.textContent), 'Next');
+  const box = await page.$eval('.viewport canvas', el => el.getBoundingClientRect().toJSON());
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * .2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .8, box.y + box.height * .8, {steps: 5});
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const {pitch, yaw} = document.querySelector('.viewport').dataset;
+    return Number(pitch) >= 1.57 && Math.abs(Number(yaw)) > 1.3;
+  });
+  await page.click('[aria-label="复位视角"]');
+  await page.waitForFunction(() => Number(document.querySelector('.viewport').dataset.pitch) < .425);
+  await page.click('.turn-page');
+  await page.waitForSelector('[data-page="index"]');
+  assert.equal(await page.$eval('.turn-page', el => el.textContent), 'Back');
+  const titles = await page.$$eval('.region-nav button', nodes => nodes.map(el => el.textContent));
+  assert.deepEqual(titles, ['序章', '在我们的时代里', '夜色温柔', '故事一无所有', '老虎的金黄',
+    '孤独之歌', '行于漫漫长路上', '远征记', '他者的悲哀']);
+  assert.ok(await page.$('.viewport .region-nav'));
+  await page.click('.region-nav button:last-child');
+  await page.waitForSelector('.region-nav button:last-child[aria-pressed=true]');
+  assert.equal(await folio(), initialPage);
+  const next = await title();
+  assert.notEqual(next, first);
+  await page.click('.turn-page');
+  await page.waitForSelector('[data-page="map"]');
+  assert.equal(await title(), next);
   await page.click('.leave');
   await page.waitForSelector('.pin:not([hidden])');
+  assert.equal(await title(), next);
   assert.equal(await page.$('.wind-skip'), null);
   await page.waitForSelector('.atlas-case.complete');
   await page.mouse.move(410, 320);
@@ -188,26 +229,63 @@ test('角色骨骼缺失时仍可打开地球仪，保留静态插画', async (t
 
 test('唱针随音频落下和归位，界面不显示播放文字', async (t) => {
   const page = await reader(t, 1280, 800);
-  const { readFile } = await import('node:fs/promises');
-  const track = await readFile(new URL('../server/coffee.mp3', import.meta.url));
-  await page.setRequestInterception(true);
-  page.on('request', (request) =>
-    request.url().endsWith('/api/music/coffee-v1.mp3')
-      ? request.respond({ status: 200, contentType: 'audio/mpeg', body: track })
-      : request.continue(),
-  );
+  // Inspect actual decoded samples and gain automation in the browser.
+  await page.evaluate(() => {
+    for (const [method, name] of [['createGain','recordGain'], ['createBufferSource','recordSource']]) {
+      const create = AudioContext.prototype[method];
+      AudioContext.prototype[method] = function (...args) {
+        window[name] = create.apply(this, args);
+        return window[name];
+      };
+    }
+  });
+  const audioRequests = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/bgm/')) audioRequests.push(r.url());
+  });
   await page.waitForSelector('.atlas-case.complete');
   assert.equal(await page.$eval('.gramophone', (el) => el.textContent.trim()), '');
-  await page.click('.gramophone');
-  await page.waitForFunction(
-    () =>
-      !document.querySelector('audio').paused &&
-      getComputedStyle(document.querySelector('.tonearm')).transform.startsWith('matrix(1, 0,'),
+  assert.equal(
+    await page.evaluate(
+      () => performance.getEntriesByType('resource').filter((r) => r.name.includes('.m4a')).length,
+    ),
+    0,
   );
   await page.click('.gramophone');
+  await page.waitForFunction(() => window.recordSource?.context.state === 'running');
+  await page.waitForSelector('.timekeeper canvas[data-reaction="listen"]');
+  assert.equal(await page.$('.vertin-line'), null);
+  assert.ok(audioRequests.some((url) => url.includes('Sotheby_Mansion')));
+  const samples = await page.evaluate(() => {
+    const { loop, loopStart, buffer } = window.recordSource;
+    const pcm = buffer.getChannelData(0);
+    const start = Math.round(loopStart * buffer.sampleRate);
+    return { loop, loopStart, duration: buffer.duration, intro: pcm[0],
+      jump: Math.abs(pcm.at(-1) - pcm[start]), level: recordGain.gain.value };
+  });
+  assert.ok(samples.loop && Math.abs(samples.duration - 68.58) < .02);
+  assert.equal(samples.loopStart, .25);
+  assert.ok(Math.abs(samples.intro) < .001 && samples.jump < .08);
+  assert.ok(Math.abs(samples.level - .38) < .001);
+  await page.click('.touch-part.hat');
+  await page.waitForSelector('.vertin-line[data-clip="V14"]');
+  await new Promise(resolve => setTimeout(resolve, 450));
+  assert.equal(await page.evaluate(() => recordGain.gain.value), samples.level);
   await page.waitForFunction(
     () =>
-      document.querySelector('audio').paused &&
+      window.recordSource.context.state === 'running' &&
+      getComputedStyle(document.querySelector('.tonearm')).transform.startsWith('matrix(1, 0,'),
+  );
+  await page.click('.touch-part.face');
+  await page.waitForSelector('[data-smile="hold"]');
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  assert.ok(await page.$('[data-smile="hold"]'));
+  await page.waitForSelector('[data-smile="fade"]');
+  await page.waitForSelector('[data-smile]', {hidden:true});
+  await page.click('.gramophone');
+  await page.waitForFunction(
+    () =>
+      window.recordSource.context.state === 'suspended' &&
       getComputedStyle(document.querySelector('.tonearm')).transform.startsWith('matrix(0.68'),
   );
 });
@@ -254,24 +332,41 @@ test('维尔汀分区互动、连续回应、地点对白与静音', async (t) =
     await new Promise((r) => setTimeout(r, 410));
     return page.$eval('.vertin-line', (el) => el.textContent);
   };
-  assert.match(await say('hat'), /帽子/);
-  assert.match(await say('hat'), /往左/);
+  const voices = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/atlas/voice/')) voices.push(r.url());
+  });
+  assert.match(await say('hat'), /嗯/);
+  assert.ok(voices.some((url) => url.endsWith('/V14.m4a')));
+  assert.equal(await page.$eval('.vertin-line', el => el.dataset.action), 'lookDown');
   if (await page.$('.vertin-line button')) {
     await page.click('.vertin-line button');
     assert.equal(await page.evaluate(() => localStorage.getItem('atlas.dialogue.muted')), 'yes');
   }
+  await page.click('.touch-part.hat');
+  await page.waitForSelector('.timekeeper canvas[data-reaction="shake"]');
+  assert.equal(await page.$('.vertin-line'), null);
+  await new Promise(r => setTimeout(r, 410));
+  assert.match(await say('hat'), /帽子/);
+  const beforeMuted = voices.length;
   const site = await page.$eval('.pin[aria-pressed=true] span', (el) => el.firstChild.textContent);
   assert.ok((await say('coat')).includes(site));
   await page.setViewport({ width: 360, height: 740 });
   assert.match(await say('face'), /你好/);
+  assert.equal(voices.length, beforeMuted);
+  await page.click('.vertin-line button');
+  await page.waitForFunction(() =>
+    performance.getEntriesByType('resource').some((r) => r.name.endsWith('/V23.m4a')),
+  );
   assert.ok(
     await page.$eval('.vertin-line', (el) => {
       const rect = el.getBoundingClientRect();
       return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0;
     }),
   );
-  await page.click('.actions button:first-of-type');
-  await page.waitForSelector('.local-pin');
+  await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
+  await page.click('.pin[aria-pressed=true] span');
+  await page.waitForSelector('[data-folio]');
   assert.equal(await page.$('.vertin-line'), null);
 });
 
@@ -290,4 +385,63 @@ test('图志和编辑器不请求字体文件', async (t) => {
     assert.equal(await page.evaluate(async () => (await document.fonts.ready).size), 0);
   }
   assert.deepEqual(requests, []);
+});
+
+test('停下地球仪后触发独白，开始阅读时立即停止', async (t) => {
+  const page = await reader(t, 1280, 800);
+  await page.waitForSelector('.atlas-case.complete');
+  await page.mouse.move(335, 294);
+  await page.mouse.down();
+  await page.mouse.move(480, 306, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForSelector('.vertin-line[data-clip]');
+  const clip = await page.$eval('.vertin-line', (el) => el.dataset.clip);
+  assert.ok(['map', 'place', 'streets', 'tree', 'samples'].includes(clip));
+  assert.equal(await page.$eval('.gramophone', el => el.getAttribute('aria-pressed')), 'false');
+  await page.$eval('.leaf', (el) => el.dispatchEvent(new Event('scroll')));
+  await page.waitForSelector('.reading');
+  await page.waitForSelector('.vertin-line', { hidden: true });
+  assert.equal(await page.$eval('.gramophone', el => el.getAttribute('aria-pressed')), 'false');
+  await page.click('.touch-part.hat');
+  await page.waitForSelector('.vertin-line');
+});
+
+test('反复拨动胶片后才评论，评论期间不重复触发', async (t) => {
+  const page = await reader(t, 1280, 800);
+  await page.waitForSelector('.atlas-case.complete');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('.vertin-line[data-clip]');
+  const clip = await page.$eval('.vertin-line', el => el.dataset.clip);
+  assert.ok(['photo', 'time', 'storm', 'watch'].includes(clip));
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForSelector('.vertin-line', { hidden: true });
+});
+
+test('时间轴按钮、滚轮、拖动及窄屏复位保留剧情和比例', async t => {
+  const page = await reader(t, 1280, 800);
+  await page.waitForSelector('.atlas-case.complete');
+  const title = () => page.$eval('.record h1', el => el.textContent);
+  const start = await title();
+  const frame = () => page.$eval('.still[aria-current]', el => el.getBoundingClientRect().width);
+  const original = await frame();
+  const r = await page.$eval('.ruler', el => el.getBoundingClientRect().toJSON());
+  await page.mouse.move(r.x + r.width / 2, r.y + 7);
+  await page.mouse.wheel({ deltaY: -120 });
+  await page.waitForSelector('.reel[data-level="1"]');
+  await page.focus('.film-winder input');
+  for (let j = 0; j < 5; j++) await page.keyboard.press('ArrowRight');
+  assert.equal(await title(), start);
+  await page.waitForSelector('.still[aria-current] em');
+  assert.ok((await frame()) > original);
+  assert.equal(await page.$eval('.film-winder input', el => el.getAttribute('aria-valuetext')), '30分');
+  await page.mouse.click(r.x + r.width * 5/6, r.y + 8);
+  assert.notEqual(await title(), start);
+  const selected = await title();
+  await page.setViewport({width: 375, height: 812});
+  await page.focus('.film-winder input');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForSelector('.reel[data-level="5"]');
+  await page.click('.rewind');
+  await page.waitForSelector('.reel[data-level="0"]');
+  assert.equal(await title(), selected);
 });

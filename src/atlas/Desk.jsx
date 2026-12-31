@@ -1,48 +1,26 @@
 import { Conversation } from './Conversation.jsx';
 import { useEffect, useRef, useState } from 'react';
 
-async function loadRecord() {
-  const url = '/api/music/coffee-v1.mp3';
-  let cache;
-  try {
-    cache = await window.caches.open('atlas-music-v1');
-    const saved = await cache.match(url);
-    if (saved) return saved.blob();
-  } catch {
-    /* Private browsing can disable Cache Storage. */
-  }
-  const response = await fetch(url);
-  if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/')) throw Error('音轨不可用');
-  if (cache) await cache.put(url, response.clone()).catch(() => {});
-  return response.blob();
-}
+import { createRecord } from './record.js';
 
-export function Desk({ region, site }) {
+export function Desk({ region, site, context }) {
   const audio = useRef(null);
   const [state, set] = useState('idle');
-  useEffect(() => {
-    const player = audio.current;
-    return () => {
-      player.pause();
-      if (player.src) URL.revokeObjectURL(player.src);
-    };
+  useEffect(() => () => {
+    audio.current?.dispose();
+    audio.current = null;
   }, []);
   async function press() {
-    const player = audio.current;
-    if (!player.paused) {
-      player.pause();
-      return;
-    }
+    const pause = state === 'playing';
     set('loading');
     try {
-      if (!player.src) {
-        const blob = await loadRecord();
-        if (!player.isConnected) return;
-        player.src = URL.createObjectURL(blob);
-        player.volume = 0.38;
-      }
-      await player.play();
+      const player = audio.current ??= createRecord();
+      if (pause) await player.pause();
+      else await player.play();
+      if (audio.current === player) set(pause ? 'idle' : 'playing');
     } catch {
+      audio.current?.dispose();
+      audio.current = null;
       set('error');
     }
   }
@@ -56,7 +34,7 @@ export function Desk({ region, site }) {
         : '播放唱片';
   return (
     <div className={'study-desk' + (region ? ' city-desk' : '')}>
-      <Timekeeper region={region} site={site} playing={playing} />
+      <Timekeeper site={site} playing={playing} context={context} />
       <div className="walnut">
         <svg className="paper-moth" viewBox="-55 -42 110 84" aria-hidden="true">
           <defs>
@@ -78,13 +56,6 @@ export function Desk({ region, site }) {
           <path d="M-6 -5L0 0V-9" fill="none" stroke="#321c0a" strokeWidth="2" />
         </svg>
       </div>
-      <audio
-        ref={audio}
-        loop
-        onPlaying={() => set('playing')}
-        onPause={() => set('idle')}
-        onError={() => set('error')}
-      />
       <button
         type="button"
         className="gramophone"
@@ -99,7 +70,7 @@ export function Desk({ region, site }) {
     </div>
   );
 }
-function Timekeeper({ region, site, playing }) {
+function Timekeeper({ site, playing, context }) {
   const rig = useRef(null);
   const ref = useRef(null);
   const [live, setLive] = useState(false);
@@ -130,7 +101,7 @@ function Timekeeper({ region, site, playing }) {
       <div className="timekeeper">
         {!live && <img alt="维尔汀" src="./atlas/vertin/portrait.png" />}
         <canvas ref={ref} role="img" aria-label="维尔汀" hidden={!live} />
-        {!region && <Conversation key={site?.id} rig={rig} place={site?.name} playing={playing} />}
+        <Conversation rig={rig} place={site?.name} playing={playing} context={context} room={ref} />
       </div>
       <a
         className="model-credit"

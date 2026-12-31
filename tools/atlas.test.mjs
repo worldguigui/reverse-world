@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { normalizeProject } from '../src/core/project.js';
-import { catalogue, sliceBy, selectEvent, siteFor } from '../src/atlas/catalog.js';
+import { catalogue, chapterTitle, sceneWindow, siteChapters, sliceBy, selectEvent, siteFor } from '../src/atlas/catalog.js';
 import { decodeRelief, onSphere } from '../src/atlas/globe.js';
-import { createCity } from '../src/atlas/city.js';
-import { ruler, timestamp, yearLabels } from '../src/atlas/ruler.js';
+import { plateIndex } from '../src/atlas/city.js';
+import { ruler, timestamp, timelineRange, timelineWindow, calendarLabels } from '../src/atlas/ruler.js';
 
 const data = normalizeProject(JSON.parse(readFileSync('public/data/sample-world.json')));
 const events = catalogue(data);
@@ -23,16 +23,13 @@ test('全局索引与筛选使用同一批事件，序章能跨越两个城市',
   assert.equal(siteFor({ lat: 0, lng: 0 }).lat, 0);
 });
 
-test('全球阅读不自动展开，区域阅读直接跨城，未建模地点回到全球并保留筛选', () => {
+test('全球阅读不自动展开，区域阅读直接跨城，无坐标事件回到全球并保留筛选', () => {
   const city = events.find((e) => e.site?.id === 'chicago');
   const global = selectEvent({ region: false, filter: prologue }, city);
   assert.equal(global.region, false);
   const next = selectEvent({ ...global, region: true }, city);
   assert.deepEqual(next, { id: city.id, region: true, filter: prologue });
-  const other = selectEvent(
-    next,
-    events.find((e) => !e.site?.scene),
-  );
+  const other = selectEvent(next, { id: 'unlocated', site: null });
   assert.equal(other.region, false);
   assert.equal(other.filter, prologue);
 });
@@ -44,7 +41,7 @@ test('刻度按实际时间分布，兼容同日、同一时刻、未标日期�
   assert.deepEqual(ruler([{ from: null }]), [0]);
   assert.ok(timestamp({ from: '-0030' }) < timestamp({ from: '0020' }));
   const x = ruler(events);
-  assert.ok(yearLabels([{ from: '2000' }, { from: '2006' }]).some((label) => label.name === '2004'));
+  assert.ok(calendarLabels(timestamp({from:'2000'}), timestamp({from:'2006'}) - timestamp({from:'2000'}), 720).some((label) => label.name === '2004'));
   assert.ok(x.every((v, i) => v >= 0 && v <= 1 && (!i || v >= x[i - 1])));
 });
 
@@ -61,17 +58,11 @@ test('地球仪支持静态文件及 HTTP 自动解压，几何索引和球面�
   assert.ok(onSphere(45, 180).distanceTo(onSphere(45, -180)) < 1e-7);
 });
 
-for (const id of ['london', 'chicago'])
-  test('独立场景可合并渲染 ' + id, () => {
-    const model = createCity(id),
-      geometry = model.children[0].geometry;
-    geometry.computeBoundingBox();
-    assert.ok(geometry.index.count > 0);
-    assert.ok(geometry.boundingBox.max.x < 4.2 && geometry.boundingBox.min.x > -4.2);
-    assert.equal(geometry.attributes.color.count, geometry.attributes.position.count);
-    geometry.dispose();
-    model.children[0].material.dispose();
-  });
+test('自定义地点使用独立的档案剪报', () => {
+  assert.equal(plateIndex('custom'), 11);
+  assert.equal(plateIndex('london'), 0);
+  assert.equal(plateIndex('chicago'), 1);
+});
 
 import { classify } from '../src/atlas/coast.js';
 import { pack565 } from '../src/core/raster.js';
@@ -104,4 +95,70 @@ test('海平面附近的中性格参考相邻海岸，经度接缝可跨越且�
     mask: Uint8Array.of(255, 0, 255, 0, 255),
   };
   assert.deepEqual([...classify(grid)], [2, 0, 1, 0, 2]);
+});
+
+test('独白优先选取最近七句之外的录音，所有触发池都有可用音频', async () => {
+  const { pickMemory } = await import('../src/atlas/memories.js');
+  const seen = new Set();
+  for (const topic of ['idle', 'archive', 'globe', 'timeline', 'hat', 'face', 'coat', 'record']) {
+    const recent = [];
+    const count = { idle: 12, archive: 4, globe: 5, timeline: 4, hat: 3, face: 4, coat: 3, record: 1 }[topic];
+    for (let i = 0; i < count; i++) {
+      const { clip, text } = pickMemory(topic, recent);
+      assert.ok(!recent.includes(clip));
+      assert.ok(text.length >= 10);
+      assert.ok(readFileSync('public/atlas/voice/' + clip + '.m4a').length > 1000);
+      seen.add(clip);
+      recent.push(clip);
+    }
+  }
+  assert.equal(seen.size, 18);
+  assert.equal(pickMemory('record', ['music']), null);
+});
+
+test('所有内置地点各有一张独立剪报', () => {
+  const ids = new Set(events.map(e => e.site.id));
+  assert.equal(ids.size, 11);
+  assert.deepEqual(new Set([...ids].map(plateIndex)), new Set(Array.from({length:11}, (_,i) => i)));
+  for (const i of [0, 1]) {
+    const png = readFileSync('public/atlas/folio-' + i + '.png');
+    assert.ok(png.readUInt32BE(16) >= 1200 && png.readUInt32BE(20) >= 1200);
+  }
+});
+
+test('地点目录按项目顺序收录多重归属，去重并保留无编号标题', () => {
+  const groups = [{id: 'a'}, {id: 'b'}, {id: 'c'}];
+  const shared = {site: {id:'london'}, groups: [groups[1], groups[0]]};
+  const other = {site: {id:'paris'}, groups};
+  const pages = siteChapters([other, shared, shared], groups, 'london');
+  assert.deepEqual(pages.map(p => p.group.id), ['a','b']);
+  assert.ok(pages.every(p => p.start === shared));
+  assert.equal(chapterTitle('第十一章 行于漫漫长路上'), '行于漫漫长路上');
+  assert.equal(chapterTitle('第 2 章：夜色温柔'), '夜色温柔');
+  assert.equal(chapterTitle('序章'), '序章');
+});
+
+test('时间轴以当前事件为中心，边缘不越界，缩放到秒时保留时间差', () => {
+  const list = ['2001', '2007-06-03T12:00:00', '2007-06-03T12:00:01', '2010'].map(from => ({from}));
+  const range = timelineRange(list);
+  const level = range.levels.length - 1;
+  const view = timelineWindow(range, level, 1);
+  assert.equal(view.length, 10000);
+  assert.ok(Math.abs(view.points[1] - .5) < 1e-7);
+  assert.ok(Math.abs(view.points[2] - .6) < 1e-7);
+  assert.equal(timelineWindow(range, level, 0).points[0], 0);
+  assert.equal(timelineWindow(range, level, 3).points[3], 1);
+  assert.ok(calendarLabels(view.start, view.length, 1200).some(t => t.name === '12:00:01'));
+  assert.equal(timelineRange([list[0], list[0]]).levels.length, 1);
+  assert.equal(timelineRange([{from:null}]).levels.length, 1);
+});
+
+test('同坐标事件可逐个查看，场景窗口不跨章节或地点', () => {
+  const selected = sliceBy(events, prologue);
+  const first = sceneWindow(events, selected[0], prologue.id);
+  assert.deepEqual(first.map(e => e.id), selected.slice(0,3).map(e => e.id));
+  assert.equal(new Set(first.map(e => e.lat)).size, 1);
+  const chicago = selected.at(-1);
+  assert.deepEqual(sceneWindow(events, chicago, prologue.id).map(e => e.id), [chicago.id]);
+  assert.deepEqual(sceneWindow([first[1]], first[1], prologue.id), [first[1]]);
 });

@@ -91,12 +91,12 @@
 .case-front svg {
   display: block;
   position: absolute;
-  width: min(42vw, 35vh);
+  width: min(38vw, 42vh);
   left: 50%;
   top: 0;
-  transform: translateX(-50%) scaleY(-0.82);
+  transform: translateX(-50%);
   transform-origin: 50% 50%;
-  filter: brightness(0.82) drop-shadow(0 -3px 3px #120a0f);
+  filter: drop-shadow(0 4px 3px #120a0f);
 }
 .case-progress {
   position: absolute;
@@ -109,15 +109,11 @@
     0 0 24px #120916;
 }
 .case-progress span {
-  font:
-    italic clamp(38px, 5.6vw, 98px) Georgia,
-    serif;
+  font: italic clamp(38px, 5.6vw, 98px) var(--au-font-family-numeric, system-ui);
 }
 .case-progress em {
   display: block;
-  font:
-    clamp(12px, 1vw, 17px) SimSun,
-    serif;
+  font: clamp(12px, 1vw, 17px) var(--au-font-family-ui, system-ui);
   letter-spacing: 0.24em;
   white-space: nowrap;
   margin-top: 1em;
@@ -136,4 +132,69 @@
     animation: none;
     visibility: hidden;
   }
+}
+
+.atlas-case {
+  --brass: linear-gradient(105deg, #664629, #d9b580 18%, #8d633d 45%, #c8a372 77%, #704c2e);
+}
+.case-front:after,
+.case-upper-edge:after {
+  content: '';
+  position: absolute;
+  inset: 10% 0;
+  border-block: 1px dashed #cfac8266;
+}
+.case-hinge,
+.case-latch,
+.case-catch {
+  position: absolute;
+  width: min(8vw, 12vh);
+  height: 48%;
+  z-index: 1;
+  border: 1px solid #432715;
+  border-radius: 5%;
+  box-shadow:
+    inset 0 1px #ffe7bb,
+    0 3px 5px #12090ab0;
+  background:
+    radial-gradient(circle at 12% 50%, #39211a 2%, #ffdf9d 3%, transparent 5%),
+    radial-gradient(circle at 88% 50%, #39211a 2%, #ffdf9d 3%, transparent 5%), var(--brass);
+}
+.atlas-case .left {
+  left: 17%;
+}
+.atlas-case .right {
+  right: 17%;
+}
+.case-hinge {
+  top: -2.3vmin;
+  height: 3vmin;
+  z-index: auto;
+}
+.case-hinge b,
+.case-catch b,
+.case-latch b {
+  position: absolute;
+  inset: 27% 20%;
+  background: linear-gradient(#91653f, #ffe5b4 20%, #bd915d 47%, #573720 90%);
+  box-shadow: 0 2px 4px #1a0e09;
+}
+.case-hinge b {
+  inset: 20% -2%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 19%, #402917 19% 20%),
+    linear-gradient(#573720, #ffdda0 25%, #684121);
+}
+.case-catch {
+  top: 1%;
+}
+.case-latch {
+  bottom: 0;
+}
+.case-latch b {
+  inset: 35% 24% -65%;
+  border: 2px solid #5c4125;
+  border-radius: 12%;
+  transform-origin: top;
+  transform: perspective(400px) rotateX(calc(var(--unlock, 0) * 155deg));
 }

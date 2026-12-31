@@ -25,7 +25,7 @@ import 'archive-ui-react/style.css';
 import './reader.css';
 import { normalizeProject } from '../core/project.js';
 import { previewStoredProject } from '../core/storage.js';
-import { catalogue, selectEvent, sliceBy } from './catalog.js';
+import { catalogue, chapterTitle, selectEvent, sliceBy } from './catalog.js';
 import { Stage } from './Stage.jsx';
 import { Reel } from './Reel.jsx';
 
@@ -128,15 +128,15 @@ function Directory({ project, all, page, close, filter, choose }) {
   );
 }
 
-function Archive({ event: e, region, toggleRegion, read, toggleRead, filter }) {
+function Archive({ event: e, filter, onRead, region }) {
   const place = e.site;
   const number = String(e.index + 1).padStart(3, '0');
-  const canEnter = place?.scene && !region && !read;
   const placeholder = <div className="plate type-plate">{place?.en || 'ATLAS'}</div>;
   return (
     <Panel
       as="article"
-      className={'record' + (read ? ' reading' : '')}
+      className="record reading"
+      onScrollCapture={onRead}
       material="paper"
       elevation="deep"
       padding="none"
@@ -147,72 +147,56 @@ function Archive({ event: e, region, toggleRegion, read, toggleRead, filter }) {
             NO. {number}
           </Typography>
           <Typography variant="label" tone="gold" truncate>
-            {e.groups[0]?.name ?? '散页'}
+            {region && e.groups.length ? e.groups.map(g => chapterTitle(g.name)).join(' · ') : e.groups[0]?.name ?? '散页'}
           </Typography>
         </>
       }
-      footer={
-        <Flex className="actions" align="center" gap="sm">
-          {canEnter && (
-            <Button onClick={toggleRegion} endIcon="↗">
-              展开区域
-            </Button>
-          )}
-          <Button variant={canEnter ? 'ghost' : 'solid'} onClick={toggleRead}>
-            {read ? '收起正文' : '阅读档案'}
-          </Button>
-          {place?.en && (
-            <Stamp
-              label={place.en}
-              date={e.date.split(' ')[0]}
-              variant="ring"
-              size="lg"
-              decorative
-              rotate={-17}
-            />
-          )}
-        </Flex>
-      }
     >
       <Scrollbar key={e.id} className="leaf" aria-label="档案内容">
-        {(e.image || !read) && (
+        {e.image && (
           <FilmFrame size="sm" inset={false}>
-            {e.image ? (
-              <Image className="plate" src={e.image} alt={e.title} fit="cover" fallback={placeholder} />
-            ) : (
-              placeholder
-            )}
+            <Image className="plate" src={e.image} alt={e.title} fit="cover" fallback={placeholder} />
           </FilmFrame>
         )}
         <Typography variant="display">{e.title}</Typography>
         <Typography className="place" variant="caption" as="div" tone="gold">
           {[place?.country, place?.name].filter(Boolean).join(' · ') || '地点未定'}
         </Typography>
-        {read && (
-          <section className="prose">
-            <Typography as="time" variant="caption" tone="gold">
-              {e.date}
-            </Typography>
-            <Typography>{e.description || '暂无正文'}</Typography>
-            <Flex gap="xs" wrap>
-              {e.cast.map((c) => (
-                <Button
-                  key={c.id}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => filter({ field: 'cast', id: c.id, name: c.name }, e)}
-                >
-                  {c.name}
-                </Button>
-              ))}
-            </Flex>
-            {e.tags.map((t, i) => (
-              <Typography variant="caption" as="div" tone="gold" key={i}>
-                {t.label}　{t.text}
-              </Typography>
+        <section className="prose">
+          <Typography as="time" variant="caption" tone="gold">
+            {e.date}
+          </Typography>
+          <Typography>{e.description || '暂无正文'}</Typography>
+          <Flex gap="xs" wrap>
+            {e.cast.map((c) => (
+              <Button
+                key={c.id}
+                size="sm"
+                variant="outline"
+                onClick={() => filter({ field: 'cast', id: c.id, name: c.name }, e)}
+              >
+                {c.name}
+              </Button>
             ))}
-          </section>
-        )}
+          </Flex>
+          {e.tags.map((t, i) => (
+            <Typography variant="caption" as="div" tone="gold" key={i}>
+              {t.label}　{t.text}
+            </Typography>
+          ))}
+          {place?.en && (
+            <div className="seal">
+              <Stamp
+                label={place.en}
+                date={e.date.split(' ')[0]}
+                variant="ring"
+                size="lg"
+                decorative
+                rotate={-17}
+              />
+            </div>
+          )}
+        </section>
       </Scrollbar>
     </Panel>
   );
@@ -235,6 +219,18 @@ function Reader({ project, all, local, initial }) {
     if (event.site) result.set(event.site.id, event);
     return result;
   }, [events, event]);
+  const readingTimer = useRef();
+  useEffect(() => () => clearTimeout(readingTimer.current), []);
+  function onRead() {
+    setRead(true);
+    play(false);
+    clearTimeout(readingTimer.current);
+    readingTimer.current = setTimeout(() => setRead(false), 2600);
+  }
+  function enter(e) {
+    play(false);
+    set((prev) => ({ ...prev, id: e.id, region: !!e.site?.scene }));
+  }
   function choose(e) {
     if (!e) return;
     set((prev) => selectEvent(prev, e));
@@ -271,8 +267,7 @@ function Reader({ project, all, local, initial }) {
       if (page || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'INPUT')
         return;
       if (e.key === 'Escape') {
-        if (read) setRead(false);
-        else leave();
+        leave();
       }
       if (e.key === 'ArrowLeft') choose(events[index - 1]);
       if (e.key === 'ArrowRight') choose(events[index + 1]);
@@ -285,7 +280,7 @@ function Reader({ project, all, local, initial }) {
     return () => window.removeEventListener('keydown', key);
   });
   return (
-    <FontScope preset={1}>
+    <FontScope>
       <header className="mast">
         <div className="brand-name">
           <span>✧</span> 世界图志 <small>{local ? '本机存档' : 'ATLAS / 1999'}</small>
@@ -316,27 +311,26 @@ function Reader({ project, all, local, initial }) {
       <main>
         <Stage
           raster={raster}
+          quiet={!!page || playing}
+          reading={read}
           event={event}
           places={places}
-          region={state.region}
+          chapters={project.groups}
+          events={events}
+          groupId={state.filter?.field === 'groups' ? state.filter.id : undefined}
           choose={choose}
+          all={all}
+          openChapter={(group, start) => {
+            const visible = events.find(item => item.site?.id === event.site.id && item.groups.includes(group));
+            if (visible) choose(visible);
+            else filter(null, start);
+          }}
+          enter={enter}
+          region={state.region}
           leave={leave}
         />
 
-        <Archive
-          event={event}
-          read={read}
-          region={state.region}
-          filter={filter}
-          toggleRead={() => {
-            setRead(!read);
-            play(false);
-          }}
-          toggleRegion={() => {
-            play(false);
-            set((prev) => ({ ...prev, region: true }));
-          }}
-        />
+        <Archive region={state.region} event={event} filter={filter} onRead={onRead} />
       </main>
       {state.filter && (
         <Tag
@@ -346,7 +340,7 @@ function Reader({ project, all, local, initial }) {
           removeLabel="清除筛选"
           onRemove={() => filter(null, event)}
         >
-          {state.filter.name}　{index + 1}/{events.length}
+          {state.region && state.filter.field === 'groups' ? chapterTitle(state.filter.name) : state.filter.name}　{index + 1}/{events.length}
         </Tag>
       )}
       <Reel

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import './conversation.css';
+import { useMemories } from './memories.js';
 
 const gestures = {
+  listen: ['b_diantou', 'e_idle', 't_bizui'],
+  window: ['b_idle', 'e_idle', 't_bizui'],
+  wistful: ['b_idle', 'e_nanguo', 't_bizui'],
   surprised: ['b_chijing', 'e_chijing', 't_chijing'],
   amused: ['b_kaixin', 'e_kaixin', 't_kaixin'],
   nod: ['b_diantou', 'e_idle', 't_idle'],
@@ -10,32 +14,30 @@ const gestures = {
 };
 const parts = { hat: '轻碰帽檐', face: '和维尔汀打招呼', coat: '轻碰衣领' };
 
-// Original dialogue for the atlas. A new place starts a new conversation.
+// IDs correspond to the supplied clip list. Captions paraphrase the English subtitles.
+// Location-specific lines are written for this atlas and have no matching recording.
 function replies(place, playing) {
-  const here = place && place.length <= 12 ? place : '这里';
   return {
     hat: [
-      ['surprised', '嗯？我的帽子歪了吗？'],
-      ['nod', '往左一点……好了，谢谢。'],
-      ['shake', '再往左，就该你戴了。'],
+      ['lookDown', '嗯？', 'V14'],
+      ['shake'],
+      ['lookDown', '帽子要歪了。'],
     ],
     face: [
-      ['nod', playing ? '嘘，听。这一段我很喜欢。' : '你好。也来这儿躲雨吗？'],
-      ['amused', '我还以为，你在看我身后的地图。'],
-      ['lookDown', '等雨停了，我们一起出去走走吧。'],
+      playing ? ['amused', '很有意思。', 'V41'] : ['nod', '你好，我是维尔汀。', 'V23'],
+      ['lookDown', '我不喜欢下雨。', 'V37'],
+      ['amused', '谢谢你的帮助。', 'V25'],
     ],
     coat: [
-      ['lookDown', place ? '这张去' + here + '的票，怎么还在口袋里？' : '口袋里又多了一张没有日期的车票。'],
-      ['surprised', '奇怪，背面写着明天的日期。'],
-      ['amused', '收好它吧。说不定还有回程。'],
+      place && place.length <= 12
+        ? ['lookDown', '这张去' + place + '的票，怎么还在口袋里？']
+        : ['lookDown', '嗯。', 'V04'],
+      ['nod', '你觉得呢？', 'V35'],
+      ['amused', '我们走吧。', 'V33'],
     ],
   };
 }
 
-function localVoice(synth) {
-  const voices = synth.getVoices().filter((v) => v.localService && /^zh[-_](CN|Hans)/i.test(v.lang));
-  return voices.find((v) => /Huihui|Xiaoxiao|Tingting|Ting-Ting|晓晓|慧慧/i.test(v.name)) || voices[0];
-}
 function mutedPreference() {
   try {
     return localStorage.getItem('atlas.dialogue.muted') === 'yes';
@@ -44,98 +46,108 @@ function mutedPreference() {
   }
 }
 
-export function Conversation({ rig, place, playing }) {
+export function Conversation({ rig, place, playing, context, room }) {
   const [line, setLine] = useState(null);
   const [muted, setMuted] = useState(mutedPreference);
   const previous = useRef({});
+  const visits = useRef({});
   const voice = useRef(null);
   const timer = useRef(null);
-  const synth = window.speechSynthesis;
-  const [canSpeak, setCanSpeak] = useState(false);
-  useEffect(() => {
-    if (!synth || !window.SpeechSynthesisUtterance) return;
-    const check = () => setCanSpeak(!!localVoice(synth));
-    check();
-    synth.addEventListener('voiceschanged', check);
-    return () => synth.removeEventListener('voiceschanged', check);
-  }, [synth]);
-  function stop() {
+  function stop(linger = false) {
     clearTimeout(timer.current);
-    if (voice.current) {
+    const player = voice.current;
+    if (player) {
       voice.current = null;
-      synth?.cancel();
+      player.onended = player.onerror = player.onplaying = null;
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
     }
-    rig.current?.rest();
+    if (room.current) delete room.current.dataset.reaction;
+    if (linger) rig.current?.linger();
+    else rig.current?.rest();
   }
-  useEffect(() => {
-    const hide = () => {
-      if (document.hidden) {
-        stop();
-        setLine(null);
-      }
-    };
-    document.addEventListener('visibilitychange', hide);
-    return () => {
-      document.removeEventListener('visibilitychange', hide);
+  const { note, extra } = useMemories({
+    ...context,
+    room,
+    playing,
+    muted,
+    show,
+    stop: () => {
       stop();
-    };
-  }, []);
+      previous.current = {};
+      setLine(null);
+    },
+  });
+  useEffect(() => () => stop(), []);
 
   function show(message, silent) {
     stop();
+    note(message.clip);
     const [body, expression, mouth] = gestures[message.action];
-    rig.current?.react({ body, expression, mouth });
+    if (room.current) room.current.dataset.reaction = message.action;
+    rig.current?.react({ body, expression, mouth: message.text ? mouth : 't_bizui', action: message.action });
+    if (!message.text) {
+      setLine(null);
+      dismissAfter(message.action === 'window' ? 4300 : 2200);
+      return;
+    }
     setLine(message);
-    const finish = () => {
-      clearTimeout(timer.current);
-      voice.current = null;
-      rig.current?.rest();
-      timer.current = setTimeout(() => setLine(null), 1300);
-    };
-    const duration = Math.max(2300, message.text.length * 210);
-    timer.current = setTimeout(finish, duration);
-    if (silent || !synth || !window.SpeechSynthesisUtterance) return;
-    const selected = localVoice(synth);
-    if (!selected) return;
-    const speech = new SpeechSynthesisUtterance(message.text);
-    speech.voice = selected;
-    speech.lang = speech.voice.lang;
-    speech.rate = 0.96;
-    speech.volume = 0.82;
-    voice.current = speech;
-    speech.onend = () => {
-      if (voice.current === speech) finish();
-    };
-    speech.onstart = () => {
-      if (voice.current !== speech) return;
+    let finished = false;
+    function dismissAfter(ms) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        stop();
+        if (!finished) stop(message.action === 'amused');
+        else if (room.current) delete room.current.dataset.reaction;
         setLine(null);
-      }, 10000);
-    };
-    speech.onerror = () => {
-      if (voice.current !== speech) return;
+      }, ms);
+    }
+    const readingTime = Math.max(3400, message.text.length * 240);
+    dismissAfter(readingTime);
+    if (silent || !message.clip) return;
+    const player = new Audio();
+    voice.current = player;
+    player.preload = 'none';
+    const finish = () => {
+      if (voice.current !== player) return;
       voice.current = null;
-      clearTimeout(timer.current);
-      timer.current = setTimeout(finish, duration);
+      finished = true;
+      if (message.action === 'amused') rig.current?.linger();
+      else rig.current?.rest();
     };
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      stop();
-      setLine(null);
-    }, 10000);
-    synth.speak(speech);
+    player.onplaying = () => {
+      if (voice.current !== player) return;
+      const remaining = (player.duration - player.currentTime) * 1000;
+      dismissAfter(Math.max(readingTime, Number.isFinite(remaining) ? remaining + 800 : 10000));
+    };
+    player.onended = finish;
+    player.onerror = finish;
+    player.src = './atlas/voice/' + message.clip + '.m4a';
+    player.play().catch(finish);
   }
   function touch(part) {
     const last = previous.current;
     const now = performance.now();
     if (now - last.at < 350) return;
     const lines = replies(place, playing)[part];
-    const step = last.part === part && now - last.at < 18000 ? (last.step + 1) % lines.length : 0;
+    const continuing = last.part === part && now - last.at < 18000;
+    if (!continuing) visits.current[part] = (visits.current[part] ?? 0) + 1;
+    const step = continuing
+      ? (last.step + 1) % (lines.length + 1)
+      : visits.current[part] % 2 === 0
+        ? lines.length
+        : 0;
     previous.current = { part, step, at: now };
-    const [action, text] = lines[step];
-    show({ action, text, part, step }, muted);
+    if (part === 'hat' && (step === lines.length || (continuing && step === 0))) {
+      show({ action: 'shake' }, true);
+      return;
+    }
+    if (step === lines.length) {
+      show(extra(part), muted);
+      return;
+    }
+    const [action, text, clip] = lines[step];
+    show({ action, text, clip, part, step }, muted);
   }
   function toggle() {
     const next = !muted;
@@ -148,6 +160,7 @@ export function Conversation({ rig, place, playing }) {
       timer.current = setTimeout(() => setLine(null), 2500);
     } else show({ ...line }, false);
   }
+  if (context.quiet) return null;
   return (
     <>
       {Object.entries(parts).map(([part, label]) => (
@@ -161,10 +174,15 @@ export function Conversation({ rig, place, playing }) {
       ))}
       <div role="status" aria-live="polite" aria-atomic="true" className="speech-slot">
         {line && (
-          <div className="vertin-line" key={line.part + line.step} data-action={line.action}>
+          <div
+            className="vertin-line"
+            data-clip={line.clip}
+            key={line.part + line.step}
+            data-action={line.action}
+          >
             <span>{line.text}</span>
-            {canSpeak && (
-              <button type="button" onClick={toggle} aria-label={muted ? '开启对白朗读' : '关闭对白朗读'}>
+            {line.clip && (
+              <button type="button" onClick={toggle} aria-label={muted ? '开启角色原声' : '关闭角色原声'}>
                 <svg
                   viewBox="0 0 24 24"
                   width="17"
