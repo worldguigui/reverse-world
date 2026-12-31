@@ -48,7 +48,7 @@ function Preview({event, events, pan, pose, move, pick, volume}) {
   const host = useRef(null), api = useRef(null), drag = useRef(null);
   const [status,setStatus] = useState('');
   useEffect(()=>{
-    try { api.current = stage(host.current,setStatus,null,false,true); }
+    try { api.current = stage(host.current,setStatus,null,true); }
     catch { setStatus('无法打开 3D 预览'); }
     return ()=>api.current?.destroy();
   },[]);

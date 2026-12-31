@@ -23,7 +23,7 @@ function dispose(group) {
 const globeLoading = '正在装配地球仪…';
 const cityLoading = '正在展开区域…';
 
-export function stage(host, setStatus, raster, raw, preview = false) {
+export function stage(host, setStatus, raster, preview = false) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const canvas = renderer.domElement;
@@ -405,7 +405,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
     target.lat = lat;
     wake();
   }
-  if (!preview) createGlobe(raster, raw, progress)
+  if (!preview) createGlobe(raster, progress)
     .then((result) => {
       if (closed) return dispose(result.root);
       globe = result;
@@ -623,7 +623,6 @@ function PlacePrint({entry}) {
 export function Stage({ scenery, event, region, all, chapters, events, groupId, choose, enter, places, openChapter, leave, raster, quiet, reading }) {
   const {main,assets}=scenery;
   const roomImage=assets[main.room]?.src;
-  const [useMap, setUseMap] = useState(false);
   const host = useRef(null),
     api = useRef(null);
   const folding = useRef(false);
@@ -631,14 +630,14 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
   useEffect(() => {
     try {
       setStatus(globeLoading);
-      api.current = stage(host.current, setStatus, raster, useMap);
+      api.current = stage(host.current, setStatus, raster);
     } catch (err) {
       console.error(err);
       loadingCase()(100, '场景不可用');
       setStatus('浏览器无法显示 3D 场景，可继续阅读档案');
     }
     return () => api.current?.destroy();
-  }, [useMap, raster]);
+  }, [raster]);
   const city = region ? event.site.id : null;
   const pages = city ? siteChapters(all, chapters, city) : [];
   const route = city ? sceneRoute(events,event,groupId) : [];
@@ -656,7 +655,7 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
           return { el, point: onSphere(p.lat, p.lng, 1.014), active: p.id === event.site?.id };
         }).sort((a, b) => Number(b.active) - Number(a.active));
     api.current?.update(city, event, marks, neighbours, shot, motionRoute);
-  }, [city, event, places, useMap, raster, events, all, groupId]);
+  }, [city, event, places, raster, events, all, groupId]);
   async function closeFolio() {
     if (folding.current) return;
     folding.current = true;
@@ -746,11 +745,6 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
       {region && (
         <Button variant="outline" startIcon="←" className="leave" onClick={closeFolio}>
           返回地球仪
-        </Button>
-      )}
-      {raster && !region && (
-        <Button variant="outline" size="sm" className="leave" onClick={() => setUseMap((v) => !v)}>
-          {useMap ? '图志底图' : '项目底图'}
         </Button>
       )}
       <div className="zoom">

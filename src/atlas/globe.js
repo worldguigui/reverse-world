@@ -174,7 +174,7 @@ function meridian() {
   return stand;
 }
 
-export async function createGlobe(raster, raw = false, progress = () => {}) {
+export async function createGlobe(raster, progress = () => {}) {
   const root = new T.Group(),
     earth = new T.Group();
   if (raster) {
@@ -191,25 +191,23 @@ export async function createGlobe(raster, raw = false, progress = () => {}) {
       Math.min(768, Math.max(96, grid.w)),
       Math.min(384, Math.max(48, grid.h)),
     );
-    if (!raw) {
-      const labels = classify(grid);
-      await progress(64);
-      engrave(grid, labels);
-      await progress(82);
-      const { position, uv } = geometry.attributes;
-      const v = new T.Vector3();
-      for (let j = 0; j < position.count; j++) {
-        const y = Math.min(grid.h - 1, Math.floor((1 - uv.getY(j)) * grid.h));
-        const x = y === 0 || y === grid.h - 1 ? 0 : Math.floor(uv.getX(j) * grid.w) % grid.w;
-        const i = y * grid.w + x;
-        if (labels[i] === 2) {
-          const level = Math.min(5, Math.floor(Math.sqrt(Math.max(0, grid.height[i])) * 6));
-          v.fromBufferAttribute(position, j).multiplyScalar(1.006 + level * 0.004);
-          position.setXYZ(j, v.x, v.y, v.z);
-        }
+    const labels = classify(grid);
+    await progress(64);
+    engrave(grid, labels);
+    await progress(82);
+    const { position, uv } = geometry.attributes;
+    const v = new T.Vector3();
+    for (let j = 0; j < position.count; j++) {
+      const y = Math.min(grid.h - 1, Math.floor((1 - uv.getY(j)) * grid.h));
+      const x = y === 0 || y === grid.h - 1 ? 0 : Math.floor(uv.getX(j) * grid.w) % grid.w;
+      const i = y * grid.w + x;
+      if (labels[i] === 2) {
+        const level = Math.min(5, Math.floor(Math.sqrt(Math.max(0, grid.height[i])) * 6));
+        v.fromBufferAttribute(position, j).multiplyScalar(1.006 + level * 0.004);
+        position.setXYZ(j, v.x, v.y, v.z);
       }
-      geometry.computeVertexNormals();
     }
+    geometry.computeVertexNormals();
     const map = new T.CanvasTexture(grid.colorCanvas);
     map.colorSpace = T.SRGBColorSpace;
     map.wrapS = T.RepeatWrapping;
