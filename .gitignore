@@ -5,5 +5,19 @@ dist/
 .claude/
 docs/
 scripts/
+# Local screenshots and recordings
 /shot*.png
+/shot*.jpg
+/shot*.jpeg
+/shot*.webp
+/shot*.mp4
+/shot*.webm
+
+# Local source media and superseded package
+/public/atlas/coffee.png
+/public/atlas/trunk.png
+/public/atlas/vertin/300101_zhujue_cg.png
+/public/bgm/Sotheby_Mansion_单轮循环_68.57s_无损拷贝.m4a
+/vendor/archive-ui-react-1.1.0.tgz
+/【重返未来1999】维尔汀剧情语音纯享/
 /Reverse1999-OST/
