@@ -558,8 +558,13 @@ export function activeItems(project, kind, cursor) {
 /** 项目里是否有用户录入的内容；覆盖、新建或载入前的确认据此决定是否提醒 */
 export function hasContent(project) {
   if (!project) return false;
+  const scenery=project.scenery;
+  const defaults=normalizeScenery();
+  const hasScene=scenery && (Object.keys(scenery.sites).length ||
+    Object.values(scenery.assets).some(a=>a.src.startsWith('data:')) ||
+    Object.keys(defaults.main).some(k=>scenery.main?.[k]!==defaults.main[k]));
   return Boolean(
-    project.events.length || project.places?.length
+    hasScene || project.events.length || project.places?.length
     || project.routes.length
     || project.regions.length
     || project.characters.length

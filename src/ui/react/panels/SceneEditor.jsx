@@ -128,6 +128,7 @@ export default function SceneEditor({project,initial,apply,close}) {
   const shot = shots[event?.id] ?? {};
   const keyed = !!shot.frames?.[layer?.id];
   const pose = layer && poseFor(layer,take ?? {});
+  const interpolated = !keyed && !!take?.frames?.[layer?.id];
   const pan = event && scenePan(route,event);
 
   useEffect(()=>{
@@ -149,7 +150,8 @@ export default function SceneEditor({project,initial,apply,close}) {
   }
   function duplicate() {
     const id=uid('layer');
-    const item={...pose,id,name:layer.name+' 副本',x:pose.x+.25,locked:false};
+    const item={...pose,id,name:layer.name+' 副本',x:Math.min(8,pose.x+.25),
+      z:Math.min(3,(pose.z??-1.06+Math.min(index,2)*.86)+.02),locked:false};
     patch({layers:[...layers,item]});
     pick(id);
   }
@@ -169,18 +171,26 @@ export default function SceneEditor({project,initial,apply,close}) {
   }
   function transform(values) {
     if (layer.locked) return;
-    if (keyed) keyframe({...pose,...values});
+    if (keyed || interpolated) keyframe({...pose,...values});
     else patch({layers:layers.map(l=>l===layer ? {...l,...values} : l)});
   }
   function reorder(offset) {
     const next = layers.slice();
     const other = layers[index+offset];
+    if (other.locked) return;
     const depth = i=>layers[i].z ?? -1.06+Math.min(i,2)*.86;
     const moved = {...layer,z:depth(index+offset)};
     next[index+offset] = {...other,z:depth(index)};
     next.splice(index,1);
     next.splice(index+offset,0,moved);
-    patch({layers:next});
+    const reordered=Object.fromEntries(Object.entries(shots).map(([id,shot])=>{
+      const frames={...shot.frames};
+      const a=frames[layer.id],b=frames[other.id];
+      if (a) frames[layer.id]={...a,z:b?.z??depth(index+offset)};
+      if (b) frames[other.id]={...b,z:a?.z??depth(index)};
+      return [id,{...shot,frames}];
+    }));
+    patch({layers:next,shots:reordered});
   }
   const sources=useMemo(()=>[...project.events,...project.characters,...project.places,
     ...project.places.flatMap(p=>(p.eras??[]).map(era=>({...era,name:p.name+' '+era.year})))]
@@ -188,7 +198,10 @@ export default function SceneEditor({project,initial,apply,close}) {
   function saveArt(item) {
     const found=Object.keys(world.assets).find(k=>world.assets[k].src===item.src);
     const key=found||uid('art');
-    if (!found) replace(w=>({...w,assets:{...w.assets,[key]:item}}));
+    if (!found) {
+      history.current.future=[];
+      replace(w=>({...w,assets:{...w.assets,[key]:item}}));
+    }
     setAsset(key);
   }
   async function upload(file) {
@@ -290,6 +303,20 @@ export default function SceneEditor({project,initial,apply,close}) {
         {art('地点插图',config.illustration,illustration=>patch({illustration}),'沿用原插图')}
         {art('事件插图',shot.illustration,illustration=>camera({illustration}),'沿用地点')}
         <h3>剪纸图层 · 从远到近</h3>
+        <label>借用布局<select value="" onChange={e=>{
+          const source=world.sites[e.target.value];
+          if (!source) return;
+          const first=Object.values(source.shots)[0]??{};
+          const copies=source.layers.filter(l=>l.asset).map(l=>({
+            ...poseFor(l,first),id:uid('layer'),locked:false
+          }));
+          patch({layers:[...layers,...copies]});
+          if (copies.length) pick(copies[0].id);
+        }}>
+          <option value="" disabled>追加其他地点的剪纸</option>
+          {Array.from(sites,([key,name])=>key!==siteId && world.sites[key]?.layers.some(l=>l.asset) &&
+            <option key={key} value={key}>{name}</option>)}
+        </select></label>
         {art('新图层',asset,setAsset,'选择素材')}
         <button disabled={!world.assets[asset]} onClick={()=>{
           const item = {...defaultLayers[0],cut:undefined,z:Math.min(2.8,(layers.at(-1)?.z??.66)+.06),asset,id:uid('layer'),name:world.assets[asset].name};
@@ -306,16 +333,16 @@ export default function SceneEditor({project,initial,apply,close}) {
           {layer.asset && art('替换图片',layer.asset,asset=>asset && changeLayer({asset}),'选择素材')}
           <label>名称<input value={layer.name} onChange={e=>changeLayer({name:e.target.value})}/></label>
           <div>
-            <button disabled={!index} onClick={()=>reorder(-1)}>后移</button>
-            <button disabled={index===layers.length-1} onClick={()=>reorder(1)}>前移</button>
-            {layer.asset && <button onClick={removeLayer}>移除</button>}
+            <button disabled={!index || layers[index-1]?.locked} onClick={()=>reorder(-1)}>后移</button>
+            <button disabled={index===layers.length-1 || layers[index+1]?.locked} onClick={()=>reorder(1)}>前移</button>
+            {(layer.asset || layers.filter(l=>l.cut===layer.cut).length>1) && <button onClick={removeLayer}>移除</button>}
           </div>
           <label><input type="checkbox" checked={keyed} onChange={()=>keyframe(keyed?null:pose)}/>本事件关键帧</label>
           {keyed && <Slider label="本层 ms" min={0} max={6000} step={20}
             value={pose.ms??take.duration??760} set={ms=>transform({ms})}/>}
           <label><input type="checkbox" checked={!!layer.interpolate}
             onChange={()=>changeLayer({interpolate:!layer.interpolate})}/>自动补间空白事件</label>
-          <small>{keyed?'仅修改当前事件，取消勾选即删除关键帧':'修改地点默认值，已有关键帧的事件保持不变'}</small>
+          <small>{interpolated?'当前为补间姿态，修改将记录本事件关键帧':keyed?'仅修改当前事件，取消勾选即删除关键帧':'修改地点默认值，已有关键帧的事件保持不变'}</small>
           <label><input type="checkbox" checked={drag} onChange={()=>setDrag(!drag)}/>拖动图层</label>
           <label><input type="checkbox" checked={!pose.hidden} onChange={()=>transform({hidden:!pose.hidden})}/>显示图层</label>
           <Slider label="水平" min={-8} max={8} value={pose.x} set={x=>transform({x})}/>

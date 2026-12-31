@@ -385,7 +385,8 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
 
     layers.forEach((part,i) => {
       const {leaf,base} = part;
-      const to = {tilt:0,turn:0,opacity:1,tint:'#ffffff',z:-1.06+part.depth*.86,...poseFor(config?.layers[i] ?? settings[i],shot)};
+      const to = {tilt:0,turn:0,opacity:1,tint:'#ffffff',...poseFor(config?.layers[i] ?? settings[i],shot)};
+      to.z ??= -1.06+part.depth*.86;
       if (part.shot !== shot) {
         part.shot = shot;
         part.from = part.current ?? to;
@@ -404,7 +405,10 @@ export function createCity(site, plate, settings = defaultLayers, images = new M
       leaf.rotation.set(...[tilt,turn,angle].map(T.MathUtils.degToRad));
       leaf.material.color.lerpColors(part.color,part.target,progress);
       leaf.material.opacity=opacity;
-      leaf.material.transparent=opacity<1;
+      if (leaf.material.transparent !== (opacity<1)) {
+        leaf.material.transparent=opacity<1;
+        leaf.material.needsUpdate=true;
+      }
       leaf.material.alphaTest=.45*opacity;
       leaf.material.depthWrite=opacity>=1;
       leaf.scale.setScalar(part.current.scale);

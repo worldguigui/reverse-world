@@ -496,6 +496,15 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   await page.waitForFunction(()=>document.querySelector('.paper-maker canvas').height>200);
   await page.click('.paper-maker button');
   await page.waitForSelector('.scene-gallery button:nth-child(5)');
+  const clickButton = text=>page.evaluate(name=>Array.from(document.querySelectorAll('.scene-editor button'))
+    .find(b=>b.textContent===name).click(),text);
+  await page.select(control('当前层'),'original_lamp');
+  await clickButton('移除');
+  assert.equal(await page.$(control('当前层')+' option[value=original_lamp]'),null);
+  await clickButton('撤销');
+  await page.waitForSelector(control('当前层')+' option[value=original_lamp]');
+  await page.select(control('当前层'),'original_boat');
+  await clickButton('前移');
   await page.select(control('天气'),'reverse');
   await page.$eval(control('平移'), el=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,2);
@@ -525,7 +534,8 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
     const project=await new Promise(resolve=>{req.onsuccess=()=>resolve(req.result);});
     const config=project?.scenery?.sites.london;
     const shot=config?.shots.ev_jurk20bt;
-    return shot?.pan===2 && shot.frames[config.layers.at(-1).id].x>0;
+    return shot?.pan===2 && shot.frames.original_boat.z===1.38 &&
+      shot.frames[config.layers.at(-1).id].x>0;
   });
   await page.goto(url+'?event=ev_jurk20bt');
   await skipOpening(page);

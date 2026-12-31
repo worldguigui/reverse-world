@@ -57,13 +57,18 @@ const CORRUPT_PREFIX = `${KEY}-corrupt-`;
 
 // IndexedDB stores the binaries as Blob handles in the same atomic snapshot.
 // The reader creates URLs without reading image bytes. The editor restores portable data URLs.
+const blobCache=new WeakMap();
 function snapshot(project) {
   if (!project.scenery) return project;
   const assets=Object.fromEntries(Object.entries(project.scenery.assets).map(([id,item])=>{
     const match=/^data:([^;]+);base64,/.exec(item.src);
     if (!match) return [id,item];
+    const cached=blobCache.get(item);
+    if (cached?.source===item.src) return [id,{...item,src:cached.blob}];
     const bytes=Uint8Array.from(atob(item.src.slice(match[0].length)),c=>c.charCodeAt(0));
-    return [id,{...item,src:new Blob([bytes],{type:match[1]})}];
+    const blob=new Blob([bytes],{type:match[1]});
+    blobCache.set(item,{source:item.src,blob});
+    return [id,{...item,src:blob}];
   }));
   return {...project,scenery:{...project.scenery,assets}};
 }

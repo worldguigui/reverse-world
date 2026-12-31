@@ -95,7 +95,10 @@ export function stage(host, setStatus, raster, raw, preview = false) {
   function projectIndex() {
     const index = host.querySelector('.region-nav');
     const tab = host.querySelector('.turn-page');
-    if (!index || !tab) return;
+    if (!index || !tab) {
+      host.dataset.page='map';
+      return;
+    }
     const point = (x, z) => new T.Vector3(x, .2, z).applyMatrix4(city.matrixWorld);
     const corner = point(destination ? -3.95 : 3.95, 2.1);
     const tabX = width / 2 + corner.x * scale;
@@ -151,7 +154,7 @@ export function stage(host, setStatus, raster, raw, preview = false) {
       const edge = new T.Vector3(0,.2,2.16).applyMatrix4(city.matrixWorld);
       thread.style.top = clamp(height/2-edge.y*scale+9, height*.65,height-23)+'px';
     }
-    const visible = !flip && !destination && !collapsing && Math.abs(wrap(angles.lng)) < 1.32 && angles.lat < 1.35;
+    const visible = !flip && !destination && !collapsing && Math.abs(city.rotation.y)<1.32 && city.rotation.x<1.35;
     const slots = city.userData.scenes;
     for (const el of host.querySelectorAll('.scene-hit')) {
       const slot = slots.find(s => s.id === el.dataset.event);
