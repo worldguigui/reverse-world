@@ -536,3 +536,40 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
   await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
   await page.waitForFunction(()=>Number(document.querySelector('[data-folio]').dataset.yaw)>.14);
 });
+
+test('静态图志仅在进入伦敦后读取该地点配置和图片，不提前加载芝加哥',async t=>{
+  const {packWorld}=await import('../src/core/worldPackage.js');
+  const {normalizeProject}=await import('../src/core/project.js');
+  const {readFileSync}=await import('node:fs');
+  const {unzipSync,strFromU8}=await import('fflate');
+  const world=normalizeProject(JSON.parse(readFileSync('public/data/sample-world.json')));
+  world.scenery.sites.chicago={layers:[],shots:{}};
+  world.scenery.sites.london.shots.ev_jurk20bt.weather='reverse';
+  const files=unzipSync(await packWorld(world,path=>readFileSync('public/'+path)));
+  const doc=JSON.parse(strFromU8(files['world.json']));
+  const manifest=JSON.parse(strFromU8(files['manifest.json']));
+  const boat=manifest.media[doc.scenery.assets.print_boat.src.$media].path;
+  const context=await browser.createBrowserContext();
+  const page=await context.newPage();
+  const errors=[],requested=[];
+  t.after(async()=>{await context.close();assert.deepEqual(errors,[]);});
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.setViewport({width:1280,height:800});
+  await page.setRequestInterception(true);
+  page.on('request',req=>{
+    const path=req.url().split('/books/demo/')[1];
+    if (!path) return req.continue();
+    requested.push(path);
+    return req.respond({status:files[path]?200:404,body:files[path],
+      contentType:path.endsWith('.json')?'application/json':'image/'+path.split('.').pop()});
+  });
+  await page.goto(server.resolvedUrls.local[0]+'?book=demo&event=ev_jurk20bt');
+  await skipOpening(page);
+  assert.ok(!requested.includes(boat));
+  assert.ok(!requested.some(path=>path.startsWith('scenes/')));
+  await page.waitForSelector('.pin[aria-pressed=true]:not([hidden])');
+  await page.click('.pin[aria-pressed=true] span');
+  await page.waitForSelector('[data-folio=london].river-scene .up-rain.reverse');
+  assert.ok(requested.includes(boat));
+  assert.deepEqual(requested.filter(path=>path.startsWith('scenes/')),['scenes/0.json']);
+});

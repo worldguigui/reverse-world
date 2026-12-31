@@ -32,8 +32,10 @@ import { Reel } from './Reel.jsx';
 import './desk.css';
 
 export async function start(root, query) {
-  let project = await previewStoredProject();
-  const local = !!project;
+  const slug=query.get('book');
+  const publication=slug ? await (await import('./published.js')).publishedBook(slug) : null;
+  let project=publication?.project ?? await previewStoredProject();
+  const local = !publication && !!project;
   if (!project) {
     const res = await fetch('./data/sample-world.json');
     if (!res.ok) throw Error('示例档案载入失败');
@@ -60,7 +62,7 @@ export async function start(root, query) {
     return;
   }
   app.render(
-    <Reader project={project} all={catalogue(project)} local={local} initial={query.get('event')} />,
+    <Reader project={project} publication={publication} local={local} initial={query.get('event')} />,
   );
 }
 
@@ -208,7 +210,9 @@ function Archive({ enter,event: e, filter, onRead, region }) {
   );
 }
 
-function Reader({ project, all, local, initial }) {
+function Reader({ project, publication, local, initial }) {
+  const [all,refresh]=useState(()=>catalogue(project));
+  const [sceneError,setSceneError]=useState('');
   const first =
     all.find((e) => e.id === initial) || all.find((e) => e.id === project.groups[0]?.eventIds[0]) || all[0];
   const raster = project.rasterMaps.find((m) => m.id === project.baseRasterId);
@@ -219,6 +223,16 @@ function Reader({ project, all, local, initial }) {
   const events = useMemo(() => sliceBy(all, state.filter), [all, state.filter]);
   const index = events.findIndex((e) => e.id === state.id),
     event = events[index];
+  useEffect(()=>{
+    if (!publication || !state.region) return;
+    let active=true;
+    const loading=publication.loadSite(event.site.id);
+    setSceneError('');
+    loading?.then(()=>{
+      if (active) refresh(catalogue(project));
+    }).catch(error=>{if(active)setSceneError(error.message);});
+    return ()=>{active=false;};
+  },[state.region,event.site?.id,publication,project]);
   const places = useMemo(() => {
     const result = new Map();
     for (const e of events) if (e.site?.lat!=null && !result.has(e.site.id)) result.set(e.site.id, e);
@@ -289,7 +303,7 @@ function Reader({ project, all, local, initial }) {
     <FontScope>
       <header className="mast">
         <div className="brand-name">
-          <span>✧</span> 世界图志 <small>{local ? '本机存档' : 'ATLAS / 1999'}</small>
+          <span>✧</span> 世界图志 <small>{publication ? project.name : local ? '本机存档' : 'ATLAS / 1999'}</small>
         </div>
         <NavigationMenu
           aria-label="图志导航"
@@ -312,9 +326,11 @@ function Reader({ project, all, local, initial }) {
             <path d="m16 16 6 6" />
           </Icon>
         </IconButton>
-        <Link href={'?editor&from=atlas&event=' + encodeURIComponent(event.id)}>编辑器 ↗</Link>
+        {publication ? <Link href="./">返回本机</Link> :
+          <Link href={'?editor&from=atlas&event=' + encodeURIComponent(event.id)}>编辑器 ↗</Link>}
       </header>
       <main>
+        {sceneError && state.region && <div role="alert">{sceneError}</div>}
         <Stage scenery={project.scenery}
           raster={raster}
           quiet={!!page || playing}
