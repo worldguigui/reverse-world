@@ -33,6 +33,16 @@ function stage(host, setStatus, raster, raw) {
   const room = host.parentElement;
   const frameBox = room.querySelector('.desk-frame');
   let home, view, actorLeft;
+  // Render the live globe from the case camera, anchored at the brass foot.
+  const introCamera=new T.Camera();
+  introCamera.matrixAutoUpdate=false;
+  let openingView=null;
+  function changeCamera({detail}) {
+    openingView=detail;
+    if(frame) cancelAnimationFrame(frame);
+    render();
+  }
+  host.addEventListener('case-camera',changeCamera);
   const sun = new T.DirectionalLight(0xffebc6, 2.75);
   sun.position.set(1.9, 3.4, 2.88);
   sun.shadow.mapSize.set(1024, 1024);
@@ -231,7 +241,25 @@ function stage(host, setStatus, raster, raw) {
       if (city.userData.open(t, flip, motion.matches ? 1 : 1 - Math.exp(-delta / 115))) again = true;
       if (t < 1) again = true;
     }
-    renderer.render(scene, camera);
+    if(openingView && globe && !region && home){
+      const {view,projection,unit,pitch,level,surfaceZ}=openingView;
+      const {position,scale:radius}=globe.root;
+      const base=position.y-1.44*radius.x;
+      const z=surfaceZ(height/2-base*scale);
+      const k=unit*scale;
+      const model=new T.Matrix4().makeTranslation(position.x*k,level,z)
+        .multiply(new T.Matrix4().makeRotationX(-pitch))
+        .multiply(new T.Matrix4().makeScale(k,k,k))
+        .multiply(new T.Matrix4().makeTranslation(-position.x,-base,0));
+      introCamera.matrix.copy(view).multiply(model).invert();
+      introCamera.matrixWorldNeedsUpdate=true;
+      // THREE.Camera removes uniform scale from its view matrix. Preserve
+      // the conversion from globe units to case units in the projection.
+      const conversion=1/introCamera.matrix.getMaxScaleOnAxis();
+      introCamera.projectionMatrix.copy(projection).scale(new T.Vector3(conversion,conversion,conversion));
+      introCamera.projectionMatrixInverse.copy(introCamera.projectionMatrix).invert();
+      renderer.render(scene,introCamera);
+    } else renderer.render(scene, camera);
     if (city) {
       projectIndex();
       projectScenes();
@@ -486,6 +514,7 @@ function stage(host, setStatus, raster, raw) {
 
     zoom,
     destroy() {
+      host.removeEventListener('case-camera',changeCamera);
       closed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();
@@ -620,8 +649,8 @@ export function Stage({ event, region, all, chapters, events, groupId, choose, e
           site={event.site}
           context={{ quiet: !!region || quiet, reading, eventId: event.id, year: storyYear(event) }}
         />
-        {!region && <button type="button" className="desk-case" title="重新开箱 · 刷新页面"
-          aria-label="重新开箱，刷新页面" onClick={reopenCase} />}
+        {!region && <button type="button" className="desk-case" title="进入箱中书房"
+          aria-label="进入箱中书房" onClick={reopenCase} />}
       </div>
       {status && status !== globeLoading && status !== cityLoading && (
         <div className="stage-status" role="status">

@@ -8,17 +8,6 @@ export function loadingCase() {
   el.className = "atlas-case";
   el.innerHTML = `<div class="case-progress" role="progressbar" aria-label="装载图志">
     <span>0%</span><em></em></div><button class="case-skip" hidden>跳过开场　›</button>`;
-  // Bridge the reload with the final frame, then discard it immediately.
-  try {
-    const frame = sessionStorage.getItem("atlas:closed-frame");
-    sessionStorage.removeItem("atlas:closed-frame");
-    if (frame?.startsWith("data:image/jpeg;base64,")) {
-      el.style.backgroundImage = "url(" + frame + ")";
-      el.style.backgroundSize = "100% 100%";
-    }
-  } catch {
-    /* Storage can be disabled. */
-  }
   document.body.append(el);
   const progress = el.querySelector(".case-progress");
   const label = el.querySelector("em");
@@ -88,10 +77,6 @@ export function loadingCase() {
     const ui = ease((t - 5.6) / 0.8);
     atlas?.style.setProperty("--intro-ui", ui);
     el.style.setProperty("--shade", 1 - ui);
-    if (ready && el.style.backgroundImage) {
-      el.style.backgroundImage = "";
-      el.style.backgroundSize = "";
-    }
     if (ready)
       stage.draw(
         ease((t - 0.45) / 1.4),
@@ -117,66 +102,116 @@ export function loadingCase() {
   return overlay;
 }
 
-// Match the crop used for the miniature, then reload the same history entry.
+// Keep the old desk behind the miniature until the live room fills the frame.
+// Only the backdrop is a snapshot. The projected room and audio stay mounted.
 export async function reopenCase(event) {
   const button = event.currentTarget;
   if (button.disabled) return;
+  const atlas = document.querySelector("#atlas");
+  const scene = button.closest(".stage");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  if (reduced.matches) {
+    button.animate([{ filter: "brightness(1.5)" }, { filter: "none" }], {
+      duration: 200,
+    });
+    return;
+  }
   button.disabled = true;
-  let stage;
+  const host = document.createElement("div");
+  let stage, transition, frame, stop;
+  function escape(e) {
+    if (e.key === "Escape") stop?.();
+  }
   try {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const curtain = document.createElement("div");
-    curtain.className = "atlas-case case-return";
-    stage = opening(curtain);
-    await Promise.race([
-      stage.ready,
-      new Promise((resolve) => setTimeout(resolve, 2500)),
-    ]);
+    stage = opening(host, true);
+    await stage.ready;
+    if (!button.isConnected) return;
     const rect = button.getBoundingClientRect();
     const w = innerWidth,
       h = innerHeight;
-    const { width, height } = caseGate(w, h);
-    const gate =
-      "inset(" +
-      Math.max(0, (h - height) / 2) +
-      "px " +
-      Math.max(0, (w - width) / 2) +
-      "px round 6%)";
+    const scale = rect.width / caseGate(w, h).width;
     const dx = rect.left + rect.width / 2 - w / 2,
       dy = rect.top + rect.height / 2 - h / 2;
-    document.body.append(curtain);
-    stage.draw(0, 0, 0);
-    try {
-      sessionStorage.setItem(
-        "atlas:closed-frame",
-        curtain.querySelector("canvas").toDataURL("image/jpeg", 0.87),
+    const ease = (t) => {
+      const v = Math.max(0, Math.min(1, t));
+      return v * v * (3 - 2 * v);
+    };
+    const pose = (t) => {
+      const move = ease((t - 0.84) / 1.95);
+      const zoom = scale + (1 - scale) * move;
+      // Move the surrounding desk with the same camera, centred on the clasp.
+      const ratio = zoom / scale;
+      root.style.setProperty(
+        "--desk-move",
+        "translate(" +
+          dx * (1 - move - ratio) +
+          "px," +
+          dy * (1 - move - ratio) +
+          "px) scale(" +
+          ratio +
+          ")",
       );
-    } catch {
-      /* Reload still works without frame caching. */
-    }
-    await curtain.animate(
-      [
-        {
-          transform:
-            "translate(" +
-            dx +
-            "px," +
-            dy +
-            "px) scale(" +
-            rect.width / width +
-            ")",
-          clipPath: gate,
-        },
-        {
-          transform: "translate(0,0) scale(1)",
-          clipPath: "inset(0% 0% round 0%)",
-        },
-      ],
-      { duration: 1150, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" },
-    ).finished;
+      root.style.setProperty("--desk-light", 1 - ease((t - 1.28) / 0.85));
+      scene.style.transform =
+        "translate(" +
+        dx * (1 - move) +
+        "px," +
+        dy * (1 - move) +
+        "px) scale(" +
+        zoom +
+        ")";
+      atlas.style.setProperty("--intro-ui", ease((t - 2.79) / 0.38));
+      stage.draw(
+        ease((t - 0.09) / 0.86),
+        ease((t - 1.2) / 1.59),
+        ease(t / 0.16),
+      );
+    };
+    const begin = () => {
+      atlas.inert = true;
+      atlas.classList.add("returning");
+      scene.style.transformOrigin =
+        w / 2 + "px " + (h / 2 - scene.getBoundingClientRect().top) + "px";
+      pose(0);
+    };
+    const root = document.documentElement;
+    root.classList.add("case-transition");
+    if (document.startViewTransition) {
+      transition = document.startViewTransition(begin);
+      await transition.updateCallbackDone;
+      await transition.ready.catch(() => {});
+    } else begin();
+    document.addEventListener("keydown", escape);
+    await new Promise((resolve, reject) => {
+      stop = resolve;
+      const start = performance.now();
+      function tick(now) {
+        try {
+          const t = (now - start) / 1000;
+          if (t >= 3.17 || reduced.matches || !button.isConnected)
+            return resolve();
+          pose(t);
+          frame = requestAnimationFrame(tick);
+        } catch (error) {
+          reject(error);
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    });
   } catch (error) {
-    console.warn("无法播放回到箱子的镜头", error);
+    console.warn("无法进入手提箱", error);
   } finally {
-    location.reload();
+    cancelAnimationFrame(frame);
+    document.removeEventListener("keydown", escape);
+    transition?.skipTransition();
+    document.documentElement.classList.remove("case-transition");
+    document.documentElement.style.removeProperty("--desk-move");
+    document.documentElement.style.removeProperty("--desk-light");
+    stage?.dispose();
+    scene.style.transform = scene.style.transformOrigin = "";
+    atlas.style.removeProperty("--intro-ui");
+    atlas.classList.remove("returning");
+    atlas.inert = false;
+    button.disabled = false;
   }
 }

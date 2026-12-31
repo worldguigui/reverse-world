@@ -109,7 +109,11 @@ export function WindowRain() {
       const scale = Math.max(width / 1672, height / 941);
       // Match the cover crop, retaining a sliver of the glass on narrow screens.
       const left = Math.max((width - 1672 * scale) / 2, width * .135 - 238 * scale);
-      wall.style.setProperty('--study-x', left + 'px');
+      const seam=left+238*scale;
+      for(const layer of [wall,wall.previousElementSibling]){
+        layer.style.setProperty('--study-x',left+'px');
+        layer.style.setProperty('--glass-width',seam+'px');
+      }
       canvas.style.width = 240 * scale + 'px';
       canvas.style.height = 941 * scale + 'px';
       canvas.style.top = (height - 941 * scale) / 2 + 'px';
@@ -129,5 +133,8 @@ export function WindowRain() {
       document.removeEventListener('visibilitychange', playback);
     };
   }, []);
-  return <div className="rain-window" aria-hidden="true"><canvas ref={ref} /></div>;
+  return <>
+    <div className="study-back" aria-hidden="true" />
+    <div className="rain-window" aria-hidden="true"><canvas ref={ref} /></div>
+  </>;
 }

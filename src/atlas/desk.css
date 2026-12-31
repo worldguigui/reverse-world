@@ -43,6 +43,7 @@
   inset: 0;
   container-type: size;
 }
+#atlas .study-back,
 #atlas .rain-window {
   overflow: hidden;
   pointer-events: none;
@@ -52,6 +53,8 @@
     linear-gradient(#0a0e0eb0, transparent 18%, transparent 60%, #0b0d0e 95%),
     url('/atlas/study.webp') var(--study-x, 50%) center/cover no-repeat;
 }
+#atlas .study-back {clip-path:inset(0 0 0 calc(var(--glass-width,14%) - 1px))}
+#atlas .rain-window {clip-path:inset(0 calc(100% - var(--glass-width,14%)) 0 0)}
 #atlas .rain-window canvas {
   position: absolute;
   left: var(--study-x, 0);
@@ -369,12 +372,16 @@
     display: none;
   }
 }
+@media (min-width:761px), (orientation:landscape) {
+  #atlas .gramophone {left:2%; width:min(11vw,24cqh)}
+  #atlas .desk-frame {left:10vw;right:calc(var(--aside) + 17vw)}
+}
 #atlas .desk-case {
   position:absolute;
   z-index:3;
   bottom:4%;
-  left:41%;
-  width:clamp(58px,10vw,19cqh);
+  left:14%;
+  width:min(8vw,18cqh);
   aspect-ratio:420/272;
   cursor:pointer;
   background:transparent var(--closed-case,url('/atlas/desk-case.png')) center/contain no-repeat;
@@ -387,7 +394,9 @@
   filter:brightness(1.35) drop-shadow(0 0 6px #edb47388);
 }
 @media (max-width:760px) and (orientation:portrait) {
-  #atlas .desk-case {left:52%;bottom:2%;width:clamp(46px,17vw,18cqh)}
+  #atlas .desk-case {left:19%;bottom:2%;width:14vw}
+  #atlas .gramophone {left:1%;width:17vw}
+  #atlas .desk-frame {left:9%;right:10%}
 }
 @media (min-width:761px) and (max-height:700px) {
   #atlas .stage[aria-label='世界地球仪'] .zoom {

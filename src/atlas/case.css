@@ -106,9 +106,36 @@
     url("/atlas/case-patina.png") center/cover;
   border: 5px ridge #64442a;
   border-bottom: none;
-  mask-image:linear-gradient(black 82%,transparent);
+  mask-image: linear-gradient(black 82%, transparent);
   box-shadow:
     inset 0 6px 0 #28190f,
     inset 0 0 15px #130c0a;
   z-index: -1;
+}
+
+#atlas.returning {
+  background: transparent;
+}
+#atlas.returning .case-world {
+  top: calc(-1 * var(--head));
+}
+.case-transition #atlas {
+  view-transition-name: case-desk;
+}
+.case-transition::view-transition-group(case-desk),
+.case-transition::view-transition-new(case-desk),
+.case-transition::view-transition-old(case-desk) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.case-transition::view-transition-old(case-desk) {
+  transform: var(--desk-move, none);
+  opacity: var(--desk-light, 1);
+  animation: hold-desk 5s linear both;
+}
+@keyframes hold-desk {
+  from,
+  to {
+    visibility: visible;
+  }
 }

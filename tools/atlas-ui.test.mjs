@@ -296,7 +296,7 @@ async function skipOpening(page) {
   await page.waitForSelector('.atlas-case.complete');
 }
 
-test('竖屏开箱完成后，桌面小箱刷新同一页且不增加历史记录', async (t) => {
+test('竖屏开箱完成后，原地开盖并保留同一页和历史记录', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.setViewport({ width: 390, height: 844 });
@@ -314,11 +314,11 @@ test('竖屏开箱完成后，桌面小箱刷新同一页且不增加历史记�
     return box.bottom <= desk.bottom && box.bottom > desk.top;
   }));
   const before = await page.evaluate(() => history.length);
-  await page.emulateMediaFeatures([{ name:'prefers-reduced-motion', value:'reduce' }]);
-  await Promise.all([page.waitForNavigation(), page.click('.desk-case')]);
-  await page.waitForSelector('.atlas-case.complete');
+  await page.click('.desk-case');
+  await page.waitForSelector('#atlas.returning .case-world');
+  await page.waitForSelector('#atlas:not(.returning) .desk-case:enabled');
+  assert.ok(await page.evaluate(nodes => nodes.every(node => node?.isConnected), layers));
   assert.equal(await page.evaluate(() => history.length), before);
-  assert.equal(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type), 'reload');
   assert.equal(await page.$('.atlas-case canvas'), null);
 });
 
