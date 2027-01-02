@@ -90,7 +90,7 @@ export function ChapterList() {
                       <span style={{ flex: 1 }} />
                       <button
                         className="btn btn-mini"
-                        title="只看这一章并跳过去：长卷收窄到本章，游标落到本章最早的一条事件"
+                        aria-description="只看这一章并跳过去：长卷收窄到本章，游标落到本章最早的一条事件"
                         onClick={() => {
                           setViewFilter({ groupIds: [g.id], characterId: null });
                           setChronicleOpen(true);
@@ -104,7 +104,7 @@ export function ChapterList() {
                       </button>
                       <button
                         className="btn btn-mini btn-danger"
-                        title="删除章节"
+                        aria-label="删除章节"
                         onClick={() => {
                           if (confirm('删除章节？章节只是事件的一种归类，事件本身一条都不删。')) {
                             deleteItem('group', g.id);
@@ -125,7 +125,7 @@ export function ChapterList() {
       <button
         className="btn btn-primary"
         id="chap-new"
-        title={key ? '新建章节并清空搜索，让新行立刻可见' : '新建章节'}
+        aria-description={key ? '新建章节并清空搜索，让新行立刻可见' : '新建章节'}
         onClick={() => {
           const g = addGroup();
           if (!g) return;

@@ -103,7 +103,7 @@ export function ItemEditor({ kind, id }) {
           <input
             type="color"
             value={draft.color ?? DEFAULT_COLOR}
-            title={draft.color ? `选择${TITLES[kind]}颜色` : '未设颜色，点开可指定'}
+            aria-label={draft.color ? `选择${TITLES[kind]}颜色` : '未设颜色，点开可指定'}
             onChange={(e) => patch({ color: e.target.value })}
           />
           {draft.color ? (
@@ -119,7 +119,7 @@ export function ItemEditor({ kind, id }) {
       <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
         <button className="btn" onClick={() => flyToItem(kind, item)}>定位</button>
         <button className="btn btn-primary" onClick={save}>✔ 保存</button>
-        <button className="btn" onClick={() => select(null)} title="放弃未保存的修改">取消</button>
+        <button className="btn" onClick={() => select(null)}>取消</button>
         <button
           className="btn btn-danger"
           onClick={() => { if (confirm('确认删除？')) deleteItem(kind, id); }}

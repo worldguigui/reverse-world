@@ -70,19 +70,19 @@ export function Timeline() {
         {/* 读数只报游标停在哪一年。「讲的是哪一条」由长卷高亮与检查器说了算——
             这里再报一遍事件标题就是第三个信号，同年里挤着好几条时它挑不准，
             反倒与另外两处打架 */}
-        <div className="tl-readout" title="当前游标所在的年份">
+        <div className="tl-readout">
           <span className="tl-year">{formatYear(cursor)}</span>
           {ticks.length === 0 && (
             <span className="tl-near">{filtering ? '筛选内没有事件' : '还没有事件'}</span>
           )}
         </div>
 
-        <button className="tl-arrow" title="上一个刻度 (←)" onClick={() => stepCursor(-1)}>◀</button>
+        <button className="tl-arrow" aria-label="上一个刻度 (←)" onClick={() => stepCursor(-1)}>◀</button>
 
         <div
           className="tl-track"
           ref={trackRef}
-          title="拖动游标，或单击轴上任意一年"
+          aria-description="拖动游标，或单击轴上任意一年"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -112,7 +112,7 @@ export function Timeline() {
                     // 给 z-index，先发生的沉到上层：点轴得到的是最早的一条
                     zIndex: ticks.length - i,
                   }}
-                  title={`${t.title} · ${formatTime(t.from)}`}
+                  aria-label={`${t.title} · ${formatTime(t.from)}`}
                   // 与事件清单的「看」同一套：跳过去的同时把长卷拉起来，
                   // 高亮与滚动到选中条才有落脚处（刻度本就在当前视图内，不用退筛选）
                   onClick={() => { setChronicleOpen(true); jumpToEvent(t.id); }}
@@ -123,9 +123,9 @@ export function Timeline() {
           <span className="tl-cursor" style={{ left: `${posOf(cursor)}%` }} />
         </div>
 
-        <button className="tl-arrow" title="下一个刻度 (→)" onClick={() => stepCursor(1)}>▶</button>
+        <button className="tl-arrow" aria-label="下一个刻度 (→)" onClick={() => stepCursor(1)}>▶</button>
 
-        <button className="tl-arrow" id="tl-chronicle" title="编年史长卷：全部事件" onClick={toggleChronicle}>📜</button>
+        <button className="tl-arrow" id="tl-chronicle" aria-label="编年史长卷：全部事件" onClick={toggleChronicle}>📜</button>
       </div>
     </>
   );

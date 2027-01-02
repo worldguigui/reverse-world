@@ -121,7 +121,6 @@ function Timekeeper({ site, playing, context, style }) {
         href="https://github.com/Yu-Misaka/Reverse1999-OST/tree/main/Live2D/v2t-504301"
         target="_blank"
         rel="noreferrer"
-        title="维尔汀 · 深蓝互动 · 素材整理 Yu-Misaka / Reverse1999-OST"
       >
         © BLUEPOCH ↗
       </a>

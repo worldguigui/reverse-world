@@ -40,7 +40,7 @@ export function OverviewPanel() {
         <LibraryButton/>
         <button
           className="icon-btn"
-          title="收起世界概览；从左上角世界名或项目菜单可以再打开"
+          aria-label="收起世界概览"
           onClick={() => setOverviewOpen(false)}
         >
           ✕

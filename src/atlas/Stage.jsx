@@ -705,7 +705,7 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
           {neighbours.map(item => (
             <button key={item.id} className="scene-hit" hidden data-event={item.id}
               aria-label={'查看场景 · ' + item.title} aria-pressed={item === event}
-              title={item.title + ' · ' + item.date}
+              aria-description={item.date}
               onClick={e => {
                 if (!e.detail || !api.current?.didDrag()) choose(item);
               }} />
@@ -734,7 +734,7 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
           site={event.site}
           context={{ quiet: !!region || quiet, reading, eventId: event.id, year: storyYear(event) }}
         />
-        {!region && main.intro && <button type="button" className="desk-case" title="进入箱中书房"
+        {!region && main.intro && <button type="button" className="desk-case"
           aria-label="进入箱中书房" onClick={reopenCase} />}
       </div>
       {status && status !== globeLoading && status !== cityLoading && (
@@ -754,7 +754,6 @@ export function Stage({ scenery, event, region, all, chapters, events, groupId, 
         <IconButton
           variant="ghost"
           aria-label="复位视角"
-          title="复位视角"
           onClick={() => api.current?.reset()}
         >
           ◎
@@ -779,7 +778,7 @@ function Thread({route,step,choose}) {
       style={{left:x(i)+'%'}} data-past={i+start<step}
       aria-current={i+start===step?'step':undefined}
       aria-label={(i+start+1)+' / '+route.length+' · '+item.title}
-      title={item.title} onClick={()=>choose(item)}>
+      onClick={()=>choose(item)}>
       {String(i+start+1).padStart(2,'0')}
     </button>)}
   </div>

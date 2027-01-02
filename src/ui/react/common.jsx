@@ -237,7 +237,7 @@ export function CharacterPicker({ ids = [], onChange }) {
               type="button"
               className={`chip on${c.color ? ' own' : ''}`}
               style={c.color ? { '--chip-color': c.color } : undefined}
-              title="点一下从这条事件里移除"
+              aria-description="点一下从这条事件里移除"
               onClick={() => onChange(ids.filter((x) => x !== c.id))}
             >
               <span className="chip-name">{c.name}</span>
@@ -379,7 +379,7 @@ export function GroupPicker({ ids = [], onChange }) {
               key={g.id}
               type="button"
               className="chip on"
-              title="点一下从这一章里移除"
+              aria-description="点一下从这一章里移除"
               onClick={() => onChange(ids.filter((x) => x !== g.id))}
             >
               <span className="chip-name">{g.name}</span>
@@ -522,7 +522,7 @@ export function TimeInput({ value, onChange, placeholder = '如 1914、1914-06�
       spellCheck={false}
       placeholder={placeholder}
       defaultValue={shown}
-      title="格式：1914 / 1914-06 / 1914-06-28 / 1914-06-28T08 / 1914-06-28T08:30 / 1914-06-28T08:30:15；空格后可写备注"
+      aria-description="格式：1914 / 1914-06 / 1914-06-28 / 1914-06-28T08 / 1914-06-28T08:30 / 1914-06-28T08:30:15；空格后可写备注"
       onBlur={(e) => commit(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.target.blur(); }}
     />
@@ -593,7 +593,7 @@ export function TagEditor({ tags = [], onChange }) {
               <button
                 type="button"
                 className="btn btn-mini"
-                title="移除这个标签"
+                aria-label="移除这个标签"
                 onClick={() => onChange(tags.filter((_, j) => j !== i))}
               >
                 ✕
@@ -613,12 +613,7 @@ export function TagEditor({ tags = [], onChange }) {
   );
 }
 
-/**
- * 标签阅读态：一排小 chip，只显示 label，完整 text 放在 title 里（悬停可看）。
- * max 限制展示条数，余下的折成 +N——长卷卡片空间小，两个足够看出有注记，
- * 悬停 +N 可看到被折起的标签名。chip 渲染成 span 而不是 button：长卷卡片本身就是
- * button，里面再嵌交互元素会把点击语义搅乱；这里只是展示，不需要自己的点击行为。
- */
+/** 长卷卡片本身是按钮，标签只显示名称，超出 max 的条目折为 +N。 */
 export function TagChips({ tags = [], max = 0 }) {
   if (!tags.length) return null;
   const shown = max > 0 ? tags.slice(0, max) : tags;
@@ -626,12 +621,12 @@ export function TagChips({ tags = [], max = 0 }) {
   return (
     <span className="tag-chips">
       {shown.map((t, i) => (
-        <span key={i} className="tag-chip" title={`${t.label}:${t.text}`}>{t.label}</span>
+        <span key={i} className="tag-chip" aria-description={`${t.label}:${t.text}`}>{t.label}</span>
       ))}
       {extra > 0 && (
         <span
           className="tag-chip tag-more"
-          title={tags.slice(max).map((t) => `${t.label}:${t.text}`).join('\n')}
+          aria-description={tags.slice(max).map((t) => `${t.label}:${t.text}`).join('\n')}
         >
           +{extra}
         </span>

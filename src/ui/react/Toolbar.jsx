@@ -13,10 +13,10 @@ const MODE_HINTS = {
 };
 
 const MODES = [
-  { id: 'browse', label: '浏览', title: '浏览模式：悬停查看、单击选中、双击定位' },
-  { id: 'add-event', label: '事件', title: '在球面上单击给它一个坐标；不点则是没有坐标的纯叙事事件' },
-  { id: 'draw-route', label: '路线', title: '依次单击途经点绘制路线' },
-  { id: 'draw-region', label: '区域', title: '逐点勾画区域' },
+  { id: 'browse', label: '浏览', description: '浏览模式：悬停查看、单击选中、双击定位' },
+  { id: 'add-event', label: '事件', description: '在球面上单击给它一个坐标；不点则是没有坐标的纯叙事事件' },
+  { id: 'draw-route', label: '路线', description: '依次单击途经点绘制路线' },
+  { id: 'draw-region', label: '区域', description: '逐点勾画区域' },
 ];
 
 /**
@@ -70,16 +70,16 @@ export function Toolbar() {
       <div className="bar-side">
         <button
           className="icon-btn"
-          title="项目菜单"
+          aria-label="项目菜单"
           onClick={(e) => { e.stopPropagation(); setMenuOpen((open) => !open); }}
         >
           ☰
         </button>
-        <button className="brand" title="查看世界概览" onClick={() => showPage(null)}>
+        <button className="brand" aria-description="查看世界概览" onClick={() => showPage(null)}>
           {project ? project.name : '世界观工具'}
         </button>
         {viewMode && (
-          <span className="view-chip" title="展示模式：不读取也不写入本机存档">
+          <span className="view-chip" aria-description="展示模式：不读取也不写入本机存档">
             展示模式
           </span>
         )}
@@ -90,7 +90,7 @@ export function Toolbar() {
           <button
             key={m.id}
             className={`mode-btn${m.id === mode ? ' active' : ''}`}
-            title={m.title}
+            aria-description={m.description}
             onClick={() => setMode(m.id)}
           >
             {m.label}
@@ -105,7 +105,7 @@ export function Toolbar() {
         <button
           className="mode-btn"
           id="tb-events"
-          title="事件：按时间查看全部事件"
+          aria-description="事件：按时间查看全部事件"
           onClick={() => showPage({ kind: 'events' })}
         >
           事件
@@ -113,7 +113,7 @@ export function Toolbar() {
         <button
           className="mode-btn"
           id="tb-characters"
-          title="人物：录入角色，看他们各自涉及哪些事件"
+          aria-description="人物：录入角色，看他们各自涉及哪些事件"
           onClick={() => showPage({ kind: 'characters' })}
         >
           人物
@@ -121,12 +121,12 @@ export function Toolbar() {
         <button
           className="mode-btn"
           id="tb-groups"
-          title="章节：把事件分成有名字的一组组"
+          aria-description="章节：把事件分成有名字的一组组"
           onClick={() => showPage({ kind: 'groups' })}
         >
           章节
         </button>
-        <button className="icon-btn" title="画面设置" onClick={() => toggleSettings()}>⚙</button>
+        <button className="icon-btn" aria-label="画面设置" onClick={() => toggleSettings()}>⚙</button>
       </div>
 
       {menuOpen && (

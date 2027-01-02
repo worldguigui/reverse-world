@@ -273,7 +273,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
               else { if (!playing && !route[step+1]) select(route[0].id); play(!playing); }
             }}>{l ? (l.locked?'🔒 ':'')+l.name : playing?'Ⅱ 暂停':'▶ 连播'}</button></th>
             {route.map((e,i)=><td key={e.id}>
-              <button title={e.title} aria-current={e===event?'step':undefined}
+              <button aria-label={e.title} aria-current={e===event?'step':undefined}
                 onClick={()=>{play(false);select(e.id);if(l)pick(l.id);}}>
                 {l ? shots[e.id]?.frames?.[l.id]?'◆':'·' : i+1}
               </button>
@@ -331,7 +331,7 @@ export default function SceneEditor({project,initial,initialSite,apply,close}) {
           {sources.map((row,i)=><option key={i} value={i}>{row.name||row.title}</option>)}
         </select></label>}
         <div className="scene-gallery">{Object.entries(world.assets).filter(([,a])=>!a.audio).map(([id,item])=>
-          <button key={id} title={item.name} aria-pressed={asset===id} onClick={()=>{setAsset(id);notify('');}}>
+          <button key={id} aria-label={item.name} aria-pressed={asset===id} onClick={()=>{setAsset(id);notify('');}}>
             <img alt={item.name} src={item.src} loading="lazy"/>
           </button>)}</div>
         {world.assets[asset] && <>

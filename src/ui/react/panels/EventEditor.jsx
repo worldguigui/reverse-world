@@ -242,7 +242,7 @@ export function EventEditor({ id }) {
 
       <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
         <button className="btn btn-primary" onClick={save}>✔ 保存</button>
-        <button className="btn" onClick={reset} title="放弃未保存的修改">取消</button>
+        <button className="btn" onClick={reset}>取消</button>
         <button
           className="btn btn-danger"
           onClick={() => { if (confirm('确认删除？')) deleteItem('event', id); }}

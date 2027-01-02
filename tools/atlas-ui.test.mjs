@@ -38,6 +38,7 @@ async function reader(t, width, height, blockModel = false) {
 
 test('档案目录支持别名搜索、清空、键盘导航与焦点返回', async (t) => {
   const page = await reader(t, 1280, 800);
+  assert.equal(await page.$('#atlas button[title], #atlas a[title], #atlas input[title]'),null);
   const title = () => page.$eval('.record h1', (el) => el.textContent);
   const initial = await title();
   await page.click('nav li:nth-child(3) button');
@@ -498,11 +499,12 @@ test('编辑伦敦剪纸与镜头，刷新阅读页读取同一份本地世界',
     .find(b=>b.textContent==='编辑二级地图场景').click());
   await page.waitForSelector('.scene-preview [data-folio=london]');
   const control = label => '.scene-editor [aria-label="'+label+'"]';
-  await page.click('.scene-gallery button[title="电话亭"]');
+  assert.equal(await page.$('.scene-editor button[title], .topbar-inner button[title]'),null);
+  await page.click('.scene-gallery button[aria-label="电话亭"]');
   await page.click('.paper-maker summary');
   await page.waitForFunction(()=>document.querySelector('.paper-maker canvas').height>200);
   await page.click('.paper-maker .art-actions button:first-child');
-  await page.waitForSelector('.scene-gallery button[title="电话亭 · 剪纸"]');
+  await page.waitForSelector('.scene-gallery button[aria-label="电话亭 · 剪纸"]');
   const clickButton = text=>page.evaluate(name=>Array.from(document.querySelectorAll('.scene-editor button'))
     .find(b=>b.textContent===name).click(),text);
   await page.select(control('当前层'),'original_lamp');
@@ -718,7 +720,7 @@ test('从零制作地点插图与剪纸，阅读页同步保存，资源包在�
   await live.waitForSelector('[data-folio] .up-rain.storm');
   await live.waitForSelector('.place-info img[src^="blob:"]');
   await editor.bringToFront();
-  await editor.click('[title=项目菜单]');
+  await editor.click('[aria-label=项目菜单]');
   await click(editor,'导出资源包');
   let filename;
   for(let n=0;n<80&&!filename;n++) {
@@ -741,12 +743,12 @@ test('从零制作地点插图与剪纸，阅读页同步保存，资源包在�
   await editor.close();
 
   const dest=await open(second,'?editor');
-  await dest.waitForSelector('[title=项目菜单]');
-  await dest.click('[title=项目菜单]');
+  await dest.waitForSelector('[aria-label=项目菜单]');
+  await dest.click('[aria-label=项目菜单]');
   const [picker]=await Promise.all([dest.waitForFileChooser(),click(dest,'导入项目')]);
   await picker.accept([file]);
   await dest.waitForSelector('::-p-text(编辑二级地图场景)');
-  await dest.click('[title=项目菜单]');
+  await dest.click('[aria-label=项目菜单]');
   await click(dest,'在地球仪中阅读');
   await enter(dest);
   await dest.waitForSelector('[data-folio] .up-rain.storm');
@@ -812,7 +814,7 @@ test('网页替换人物配图后导出网站默认包，新访客从该包读�
   await (await editor.$('.asset-library aside input[type=file]')).uploadFile('public/atlas/player.png');
   await editor.waitForFunction(()=>document.querySelector('.asset-library aside img')?.src.startsWith('data:image/png;'));
   await editor.click('.asset-library header button');
-  await editor.click('[title=项目菜单]');
+  await editor.click('[aria-label=项目菜单]');
   await (await editor.waitForSelector('::-p-text(导出网站默认资源包)')).click();
   for (let i=0;i<100&&!readdirSync(dir).includes('website-default.zip');i++)
     await new Promise(r=>setTimeout(r,100));

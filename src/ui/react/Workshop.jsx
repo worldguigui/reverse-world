@@ -35,14 +35,15 @@ const CANVAS_STYLE = 'position:absolute;left:0;top:0;transform-origin:0 0;'
  * 它与预设色不同——中间只显示色值，不承担「套用」动作；点色块或箭头才打开取色器。
  * 整行刻意不包成 <label>：取色器开着时点名称应当关掉它，而标签会再次激活输入框、把弹窗重新拉起来。
  */
-function ColorField({ label, value, title, onChange }) {
+function ColorField({ label, value, description, onChange }) {
   const inputRef = useRef(null);
   return (
-    <div className="wk-preset" title={title}>
+    <div className="wk-preset">
       <label className="wk-preset-swatch" style={{ background: value }}>
         <input
           ref={inputRef}
           type="color"
+          aria-description={description}
           aria-label={`修改${label}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -65,14 +66,14 @@ function ColorField({ label, value, title, onChange }) {
 }
 
 /** 开关行：整行可点，右侧是滑块样式的开关 */
-function ToggleRow({ label, checked, title, onChange }) {
+function ToggleRow({ label, checked, description, onChange }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       className={`wk-toggle-row${checked ? ' on' : ''}`}
-      title={title}
+      aria-description={description}
       onClick={() => onChange(!checked)}
     >
       <span>{label}</span>
@@ -85,14 +86,15 @@ function ToggleRow({ label, checked, title, onChange }) {
  * 预设色：点中间的名字把预设色设为上色颜色并切到上色笔；
  * 点左侧色块或右侧箭头只改预设色本身，不动当前上色颜色。
  */
-function PresetRow({ label, value, title, onApply, onChange }) {
+function PresetRow({ label, value, description, onApply, onChange }) {
   const inputRef = useRef(null);
   return (
-    <div className="wk-preset" title={title}>
+    <div className="wk-preset">
       <label className="wk-preset-swatch" style={{ background: value }}>
         <input
           ref={inputRef}
           type="color"
+          aria-description={description}
           aria-label={`修改${label}`}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -281,7 +283,7 @@ export function Workshop({ container, preview }) {
                   key={id}
                   className={`wk-tool${tool === id ? ' active' : ''}`}
                   aria-pressed={tool === id}
-                  title={tip}
+                  aria-description={tip}
                   onClick={() => setWorkshopBrush({ workshopTool: id })}
                 >
                   {label}
@@ -294,7 +296,7 @@ export function Workshop({ container, preview }) {
             <button
               className={`wk-tool wk-tool-wide${tool === 'paint' ? ' active' : ''}`}
               aria-pressed={tool === 'paint'}
-              title="改变某一像素格子的颜色，开启阴影后，就可以按坡度叠明暗"
+              aria-description="改变某一像素格子的颜色，开启阴影后，就可以按坡度叠明暗"
               onClick={() => setWorkshopBrush({ workshopTool: 'paint' })}
             >
               <b>上色</b>
@@ -304,13 +306,13 @@ export function Workshop({ container, preview }) {
             <ColorField
               label="上色颜色"
               value={color}
-              title="上色笔写入的颜色"
+              description="上色笔写入的颜色"
               onChange={(value) => setWorkshopBrush({ workshopColor: value })}
             />
             <ColorField
               label="高度基色"
               value={heightColor}
-              title="抬高压低时用到的底色，抬高渐亮、压低渐暗"
+              description="抬高压低时用到的底色，抬高渐亮、压低渐暗"
               onChange={(value) => setWorkshopBrush({ workshopHeightColor: value })}
             />
 
@@ -325,7 +327,7 @@ export function Workshop({ container, preview }) {
                 max={sizeMax}
                 step={2}
                 value={size}
-                title="正方形笔刷的边长"
+                aria-description="正方形笔刷的边长"
                 onChange={(e) => setWorkshopBrush({ workshopSize: +e.target.value })}
               />
             </label>
@@ -341,7 +343,7 @@ export function Workshop({ container, preview }) {
                   min={1}
                   max={400}
                   value={Math.round(strength * 100)}
-                  title="高度笔每落一笔改变的高度"
+                  aria-description="高度笔每落一笔改变的高度"
                   onChange={(e) => setWorkshopBrush({ workshopStrength: +e.target.value / 100 })}
                 />
               </label>
@@ -361,7 +363,7 @@ export function Workshop({ container, preview }) {
             <ToggleRow
               label="启用地形阴影"
               checked={paintShadow}
-              title="开启后，上色时会按当前地形给所选颜色叠明暗"
+              description="开启后，上色时会按当前地形给所选颜色叠明暗"
               onChange={(checked) => setWorkshopBrush({ workshopPaintShadow: checked })}
             />
           </Section>
@@ -373,7 +375,7 @@ export function Workshop({ container, preview }) {
                   key={id}
                   className={`wk-tool${tool === id ? ' active' : ''}`}
                   aria-pressed={tool === id}
-                  title={tip}
+                  aria-description={tip}
                   onClick={() => setWorkshopBrush({ workshopTool: id })}
                 >
                   {label}
@@ -383,7 +385,7 @@ export function Workshop({ container, preview }) {
             <ToggleRow
               label="掩膜预览"
               checked={showMask}
-              title="在画布上叠一层黑白掩膜：白=保留地形，黑=透明洞"
+              description="在画布上叠一层黑白掩膜：白=保留地形，黑=透明洞"
               onChange={(checked) => setWorkshopBrush({ workshopShowMask: checked })}
             />
           </Section>
@@ -392,7 +394,7 @@ export function Workshop({ container, preview }) {
             <ToggleRow
               label="显示三维预览"
               checked={previewOn}
-              title="在画布右下角显示当前地形对应的三维地球；拖动旋转、滚轮缩放"
+              description="在画布右下角显示当前地形对应的三维地球；拖动旋转、滚轮缩放"
               onChange={(checked) => setWorkshopBrush({ workshopPreviewOn: checked })}
             />
           </Section>
@@ -401,14 +403,14 @@ export function Workshop({ container, preview }) {
             <PresetRow
               label="陆地初始颜色"
               value={landColor}
-              title="点名字把陆地预设色设为上色颜色；点色块或箭头修改预设色"
+              description="点名字把陆地预设色设为上色颜色；点色块或箭头修改预设色"
               onApply={() => applyPreset(landColor)}
               onChange={(value) => setWorkshopBrush({ workshopLandColor: value })}
             />
             <PresetRow
               label="海洋初始颜色"
               value={oceanColor}
-              title="点名字把海洋预设色设为上色颜色；点色块或箭头修改预设色"
+              description="点名字把海洋预设色设为上色颜色；点色块或箭头修改预设色"
               onApply={() => applyPreset(oceanColor)}
               onChange={(value) => setWorkshopBrush({ workshopOceanColor: value })}
             />
@@ -419,7 +421,7 @@ export function Workshop({ container, preview }) {
               <button
                 className="wk-op"
                 disabled={generating}
-                title="用真实地球的高程与河网覆盖整张地图"
+                aria-description="用真实地球的高程与河网覆盖整张地图"
                 onClick={loadRealEarth}
               >
                 <span className="wk-op-text">
@@ -430,7 +432,7 @@ export function Workshop({ container, preview }) {
               <button
                 className={`wk-op${showOverlay ? ' on' : ''}`}
                 aria-pressed={showOverlay}
-                title="把已有的路线与区域半透明叠在画布上，只读，不能点选或编辑"
+                aria-description="把已有的路线与区域半透明叠在画布上，只读，不能点选或编辑"
                 onClick={() => setWorkshopBrush({ workshopShowOverlay: !showOverlay })}
               >
                 <span className="wk-op-text">
@@ -441,7 +443,7 @@ export function Workshop({ container, preview }) {
               <button
                 className="wk-op"
                 disabled={generating}
-                title="整张地图铺成海洋预设色，并压到海平面以下"
+                aria-description="整张地图铺成海洋预设色，并压到海平面以下"
                 onClick={() => W.resetOcean()}
               >
                 <span className="wk-op-text">
@@ -452,7 +454,7 @@ export function Workshop({ container, preview }) {
               <button
                 className="wk-op"
                 disabled={generating}
-                title="整张地图铺成陆地预设色，并抬到海平面以上"
+                aria-description="整张地图铺成陆地预设色，并抬到海平面以上"
                 onClick={() => W.resetLand()}
               >
                 <span className="wk-op-text">
@@ -472,7 +474,7 @@ export function Workshop({ container, preview }) {
               </div>
               <div
                 className="wk-interact-row"
-                title="把三维预览的镜头转到点击的位置；二维画布本身不动"
+                aria-description="把三维预览的镜头转到点击的位置；二维画布本身不动"
               >
                 <b>定位预览</b>
                 <span><kbd className="wk-kbd">Ctrl</kbd> + 鼠标左键点击</span>
@@ -497,7 +499,7 @@ export function Workshop({ container, preview }) {
                 <button
                   type="button"
                   className="wk-preview-btn"
-                  title={`切换世界形状为${shapeType === 'sphere' ? '平板' : '球体'}`}
+                  aria-label={`切换世界形状为${shapeType === 'sphere' ? '平板' : '球体'}`}
                   disabled={generating}
                   onClick={() => setProjectShape(shapeType === 'sphere' ? 'slab' : 'sphere')}
                 >
@@ -506,7 +508,7 @@ export function Workshop({ container, preview }) {
                 <button
                   type="button"
                   className="wk-preview-btn"
-                  title={previewBig ? '缩小预览' : '放大预览'}
+                  aria-label={previewBig ? '缩小预览' : '放大预览'}
                   onClick={() => setPreviewBig((v) => !v)}
                 >
                   {previewBig ? '⤡' : '⤢'}
@@ -514,7 +516,7 @@ export function Workshop({ container, preview }) {
                 <button
                   type="button"
                   className="wk-preview-btn"
-                  title="收起预览；可在这里重新打开"
+                  aria-label="收起预览；可在这里重新打开"
                   onClick={() => setWorkshopBrush({ workshopPreviewOn: false })}
                 >
                   ×

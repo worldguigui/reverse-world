@@ -210,7 +210,7 @@ export function CharacterEditor({ id }) {
           <input
             type="color"
             value={draft.color ?? DEFAULT_COLOR}
-            title={draft.color ? '选择人物颜色' : '未设颜色，点开可指定'}
+            aria-label={draft.color ? '选择人物颜色' : '未设颜色，点开可指定'}
             onChange={(e) => patch({ color: e.target.value })}
           />
           {draft.color ? (
@@ -233,7 +233,7 @@ export function CharacterEditor({ id }) {
               <button
                 key={ev.id}
                 className="char-row"
-                title="跳到这条事件"
+                aria-description="跳到这条事件"
                 onClick={() => select({ kind: 'event', id: ev.id })}
               >
                 <b>{ev.from == null ? '未定年' : formatTime(ev.from)}</b>
@@ -246,7 +246,7 @@ export function CharacterEditor({ id }) {
 
       <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
         <button className="btn btn-primary" onClick={save}>✔ 保存</button>
-        <button className="btn" onClick={reset} title="放弃未保存的修改">取消</button>
+        <button className="btn" onClick={reset}>取消</button>
         <button
           className="btn btn-danger"
           onClick={() => { if (confirm('确认删除？事件里对他的引用会一并摘掉。')) deleteItem('character', id); }}

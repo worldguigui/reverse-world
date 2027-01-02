@@ -183,7 +183,7 @@ export function Chronicle() {
           <button
             className="icon-btn"
             disabled={!nav.left}
-            title="向前翻"
+            aria-label="向前翻"
             onClick={() => scrollStrip(-1)}
           >
             ‹
@@ -191,7 +191,7 @@ export function Chronicle() {
           <button
             className="icon-btn"
             disabled={!nav.right}
-            title="向后翻"
+            aria-label="向后翻"
             onClick={() => scrollStrip(1)}
           >
             ›
@@ -205,7 +205,7 @@ export function Chronicle() {
             value={query}
             placeholder={characters.length || project?.events.length ? '搜索人物或标签' : '还没有人物或标签'}
             disabled={!characters.length}
-            title="选中后把此人当前涉及的事件建成一个新章节，清单不随数据更新"
+            aria-description="选中后把此人当前涉及的事件建成一个新章节，清单不随数据更新"
             onChange={(e) => { setQuery(e.target.value); setHit(0); }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -242,14 +242,14 @@ export function Chronicle() {
             </div>
           )}
         </div>
-        <button className="icon-btn" title="收起长卷" onClick={() => setChronicleOpen(false)}>✕</button>
+        <button className="icon-btn" aria-label="收起长卷" onClick={() => setChronicleOpen(false)}>✕</button>
       </div>
 
       <div className="chr-tabs">
         {/* 取消所有选中，但章节都留在栏里 */}
         <button
           className={`chr-tab${filtering ? '' : ' on'}`}
-          title="取消所有选中，看全部事件（标签保留）"
+          aria-description="取消所有选中，看全部事件（标签保留）"
           onClick={showAll}
         >
           全部
@@ -260,7 +260,7 @@ export function Chronicle() {
             <button
               key={g.id}
               className={`chr-tab${on ? ' on' : ''}`}
-              title={on ? '取消选中这一章' : '选中这一章，与其他标签取交集'}
+              aria-description={on ? '取消选中这一章' : '选中这一章，与其他标签取交集'}
               onClick={() => toggleGroup(g.id)}
             >
               {g.name}
@@ -273,7 +273,7 @@ export function Chronicle() {
             🧝 {byCharacter.name}
             <button
               className="chr-x"
-              title="退出筛选"
+              aria-label="退出筛选"
               onClick={() => setViewFilter({ characterId: null })}
             >
               ✕

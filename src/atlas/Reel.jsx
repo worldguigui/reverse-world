@@ -136,7 +136,7 @@ export function Reel({ events, index, choose, playing, toggle, pause }) {
               className="still"
               style={{ '--offset': offset }}
               key={e.id}
-              title={e.date + ' · ' + e.title}
+              aria-description={e.date}
               aria-label={e.title}
               aria-current={offset === 0 ? 'true' : undefined}
               onClick={() => choose(e)}
@@ -155,7 +155,7 @@ export function Reel({ events, index, choose, playing, toggle, pause }) {
       </div>
       <div className="scale-band">
         <div className="film-winder" style={{ '--turn': (scale * 42) + 'deg' }}>
-          <button type="button" className="rewind" title="回到全览" aria-label="重置时间轴"
+          <button type="button" className="rewind" aria-label="重置时间轴"
             onClick={() => setLevel(0)}>
             <svg viewBox="-16 -16 32 32" aria-hidden="true">
               <circle r="14" fill="#b18d58" stroke="#ecd2a4" />
@@ -165,12 +165,12 @@ export function Reel({ events, index, choose, playing, toggle, pause }) {
               <circle r="2.5" fill="#422c1f" stroke="#ffe1ae" />
             </svg>
           </button>
-          <input type="range" aria-label="时间轴缩放" title={'拖动调节时间跨度 · ' + range.levels[scale].name}
+          <input type="range" aria-label="时间轴缩放"
             min="0" max={max} step="1" disabled={!max} value={scale}
             aria-valuetext={range.levels[scale].name}
             onChange={e => setLevel(e.target.valueAsNumber)} />
         </div>
-        <div className="ruler" ref={rulerRef} title="滚轮缩放 · 拖动定位">
+        <div className="ruler" ref={rulerRef} aria-description="滚轮缩放 · 拖动定位">
           {minor.map((x, j) => <u key={j} style={{ left: x * 100 + '%' }} />)}
           {positions.map((x, j) => x >= 0 && x <= 1 && (
             <i key={j} style={{ left: x * 100 + '%' }} />

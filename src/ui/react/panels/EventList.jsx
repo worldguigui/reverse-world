@@ -65,7 +65,7 @@ export function EventList() {
                 <div className="event-row" key={ev.id}>
                   <button
                     className="char-row"
-                    title="查看并编辑这条事件，编年史同步跳过去"
+                    aria-description="查看并编辑这条事件，编年史同步跳过去"
                     // 与「看」同一套（打开编辑器之外，长卷拉起、游标与高亮跟过去）
                     onClick={() => { select({ kind: 'event', id: ev.id }); look(ev); }}
                   >
@@ -74,7 +74,7 @@ export function EventList() {
                   </button>
                   <button
                     className="btn btn-mini"
-                    title={ev.from == null ? '未定年事件不上编年史' : '在编年史里打开这条事件'}
+                    aria-description={ev.from == null ? '未定年事件不上编年史' : '在编年史里打开这条事件'}
                     disabled={ev.from == null}
                     onClick={() => look(ev)}
                   >

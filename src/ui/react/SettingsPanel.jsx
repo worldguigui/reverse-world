@@ -58,7 +58,7 @@ function Slider({
         <button
           type="button"
           className="set-step"
-          title={`减小 ${nudgeStep}`}
+          aria-label={`减小 ${nudgeStep}`}
           disabled={shown <= min}
           onClick={() => nudge(-1)}
         >
@@ -79,7 +79,7 @@ function Slider({
         <button
           type="button"
           className="set-step"
-          title={`增大 ${nudgeStep}`}
+          aria-label={`增大 ${nudgeStep}`}
           disabled={shown >= max}
           onClick={() => nudge(1)}
         >
@@ -168,7 +168,7 @@ export function SettingsPanel() {
     <div className="insp-block">
       <div className="set-row-top">
         <div className="insp-title">⚙ 画面设置</div>
-        <button className="icon-btn" title="收起" onClick={() => setSettingsOpen(false)}>✕</button>
+        <button className="icon-btn" aria-label="收起" onClick={() => setSettingsOpen(false)}>✕</button>
       </div>
 
       {/* 底部留白。± 一步 16px。 */}

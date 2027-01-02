@@ -145,7 +145,7 @@ export function WorkshopDialog({ onClose }) {
             <h2 className="cloud-title" id="ws-title">创意工坊</h2>
             <p className="cloud-sub">上传当前世界，或浏览并载入别人分享的世界</p>
           </div>
-          <button className="icon-btn" title="关闭" onClick={onClose} disabled={!!busy}>✕</button>
+          <button className="icon-btn" aria-label="关闭" onClick={onClose} disabled={!!busy}>✕</button>
         </div>
 
         <div className="ws-tabs" role="tablist">
@@ -202,7 +202,7 @@ export function WorkshopDialog({ onClose }) {
                       <>
                         <button
                           className="ws-thumb"
-                          title="载入这个世界"
+                          aria-description="载入这个世界"
                           onClick={() => setConfirmId(it.id)}
                           disabled={!!busy}
                         >
@@ -211,7 +211,7 @@ export function WorkshopDialog({ onClose }) {
                             : <span className="ws-thumb-empty">无预览图</span>}
                         </button>
                         <div className="ws-meta">
-                          <span className="ws-name" title={it.name}>{it.name}</span>
+                          <span className="ws-name">{it.name}</span>
                           <span className="ws-sub">
                             {it.user} · {formatWorkshopTime(it.uploadedAt)}
                             {!it.hasRaster && ' · 不含底图'}
