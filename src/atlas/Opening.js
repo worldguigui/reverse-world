@@ -510,7 +510,7 @@ export function opening(host, replay = false) {
     }
   }
   let captured = false;
-  function draw(open, travel, unlock, snapshot = false) {
+  function draw(open, travel, unlock, snapshot = false, unfold = open, clock = performance.now()/1000) {
     const w = innerWidth,
       h = innerHeight;
     if (renderer.domElement.width !== w || renderer.domElement.height !== h)
@@ -525,31 +525,22 @@ export function opening(host, replay = false) {
     lid.rotation.x = -open * 1.98;
     for (const lock of locks) lock.rotation.x = unlock * 1.65;
     const size = 0.944;
-    // Keep the back wall below the moving cover until it clears the hinge.
-    const clearance = 0.85 + 3.4 * T.MathUtils.smoothstep(open, 0.43, 0.99);
-    animateLake(open, performance.now() / 1000);
-    door.scale.y = 0.34 + 0.66 * T.MathUtils.smoothstep(open, 0.56, 0.99);
+    // The room unfolds on its own clock, after the loading shot is over.
+    const clearance = 0.85 + 3.4 * T.MathUtils.smoothstep(unfold, 0.43, 0.99);
+    animateLake(unfold, clock);
+    door.scale.y = 0.34 + 0.66 * T.MathUtils.smoothstep(unfold, 0.56, 0.99);
     jambs.scale.y = door.scale.y;
     room.scale.set(size, Math.min(size, clearance / 4.44), size);
-    if ((replay || open > 0.55) && !reader) mount();
+    if ((replay || open === 1) && !reader) mount();
     const geometry = layers.length ? layout(w, h) : null;
-    const angle = T.MathUtils.lerp(
-      1.01 - (replay ? 0 : 0.12) * open,
-      geometry?.pitch ?? 0,
-      travel,
-    );
+    // Only the post-load dolly changes the camera. The lid has its own hinge.
+    const angle = T.MathUtils.lerp(1.01, geometry?.pitch ?? 1.01, travel);
     const distance = T.MathUtils.lerp(
-      replay
-        ? Math.max(19, 40 / camera.aspect)
-        : Math.max(19 - 5 * open, (40 - 16 * open) / camera.aspect),
+      Math.max(19, 40 / camera.aspect),
       10.5 * roomScale,
       travel,
     );
-    const y = T.MathUtils.lerp(
-      1 + (replay ? 0 : open * 0.45),
-      insert.position.y + 2.04 * roomScale,
-      travel,
-    );
+    const y = T.MathUtils.lerp(1, insert.position.y + 2.04 * roomScale, travel);
     const x = insert.position.x * travel;
     camera.position.set(
       x,
@@ -583,7 +574,7 @@ export function opening(host, replay = false) {
           travel,
         );
       camera.projectionMatrixInverse.copy(lens).invert();
-      project(w, h, geometry, open, travel);
+      project(w, h, geometry, unfold, travel);
     }
     // Render the exact same closed model onto transparent film once per load.
     if (snapshot && !captured && !open) {

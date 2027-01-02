@@ -1,4 +1,5 @@
 import "./case.css";
+import {prepareRecord} from "./record.js";
 import { opening, caseGate } from "./Opening.js";
 
 let overlay;
@@ -17,14 +18,14 @@ export function loadingCase() {
   const atlas = document.querySelector("#atlas");
   if (atlas) atlas.inert = true;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  // Completion weights: opening 16, project 12, globe 52, character 20.
-  // Sound is fetched only on playback and never delays the first interaction.
+  // Keep the lid short of fully open until the record is decoded.
+  let music=false, musicFailed=false;
   let globe=0, actor=0, desk=0, painted=false, shown=0, target=0, previous;
   let message='正在布置书房', actorTimer, lastHint=0, hint=0;
   const audioHints=[];
   function showHint(now) {
     if (loaded) {
-      const text=shown<100?'正在打开手提箱':message;
+      const text=musicFailed?'音乐未能加载，点击唱片机重试':shown<100?'正在打开手提箱':message;
       if (label.textContent!==text) label.textContent=text;
       return;
     }
@@ -35,21 +36,21 @@ export function loadingCase() {
     else {
       if (globe<100) tasks.push(message);
       if (actor<1) tasks.push('正在加载维尔汀');
+      if (!music) tasks.push('正在加载音乐');
     }
-    if (painted) tasks.push(...audioHints);
+    if (painted && tasks.length>1) tasks.push(...audioHints);
     label.textContent=tasks[hint%tasks.length];
     if (painted) hint++;
     lastHint=now;
   }
   function update() {
     if (done || loaded) return;
-    const complete=ready && desk===1 && globe===100 && actor===1;
-    target=Math.max(target,(ready?16:0)+desk*12+globe*.52+actor*20);
+    const complete=ready && desk===1 && globe===100 && actor===1 && music;
+    target=Math.max(target,(ready?16:0)+desk*12+globe*.42+actor*15+(music?15:0));
     if (complete) {
       loaded=true;
       target=100;
       skip.hidden=false;
-      el.setAttribute("aria-valuenow","100");
     }
   }
   let stage,
@@ -73,6 +74,7 @@ export function loadingCase() {
   function finish() {
     if (done) return;
     done = true;
+    el.setAttribute('aria-valuenow',100);
     clearTimeout(actorTimer);
     arrival?.remove();
     cancelAnimationFrame(frame);
@@ -115,7 +117,7 @@ export function loadingCase() {
     if (progress.getAttribute('aria-valuenow')!==String(value)) {
       progress.setAttribute('aria-valuenow',value);
       progress.querySelector('span').textContent=value+'%';
-      if (!loaded) el.setAttribute('aria-valuenow',value);
+      el.setAttribute('aria-valuenow',value);
     }
     showHint(now);
     if (loaded && shown===100 && start===undefined) start=now;
@@ -126,7 +128,7 @@ export function loadingCase() {
     el.dataset.phase=open===0?'closed':shown<100?'opening':t<.45?'study':t<3?'dolly':'enter';
     progress.style.opacity=1-ease(t/.5);
     atlas?.style.setProperty('--intro-ui',ease((t-3)/.75));
-    if (painted) stage.draw(open,ease((t-.45)/2.8),ease(shown/6),false);
+    if (painted) stage.draw(open,ease((t-.45)/2.8),ease(t/.25),false,ease(t/.85),t);
     frame=requestAnimationFrame(animate);
   }
   frame=requestAnimationFrame(animate);
@@ -137,12 +139,19 @@ export function loadingCase() {
     update();
   };
   overlay.ready=stage?.ready??Promise.resolve();
-  overlay.configure=main=>{
+  overlay.configure=({main,assets})=>{
     desk=1;
     const live=main.actor&&!main.portrait;
-    if (main.player) audioHints.push('播放时加载音乐');
-    if (live) audioHints.push('对话时加载语音');
+    music=!main.player;
+    if (main.player) overlay.ready
+      .then(()=>prepareRecord(assets[main.music]?.src))
+      .catch(error=>{
+        musicFailed=true;
+        console.warn('唱片载入失败',error);
+      })
+      .finally(()=>{music=true;update();});
     if (live) {
+      audioHints.push('对话时加载语音');
       actorTimer=setTimeout(()=>overlay.actor(1),15000);
     } else overlay.actor(1);
     update();

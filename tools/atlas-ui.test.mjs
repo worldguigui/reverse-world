@@ -248,6 +248,8 @@ test('唱针随音频落下和归位，界面不显示播放文字', async (t) =
       };
     }
   });
+  assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource')
+    .filter(r=>r.name.endsWith('Sotheby_Mansion_faded.mp3') && r.responseEnd>0).length),1);
   const audioRequests = [];
   page.on('request', (r) => {
     if (r.url().includes('/bgm/')) audioRequests.push(r.url());
@@ -264,7 +266,7 @@ test('唱针随音频落下和归位，界面不显示播放文字', async (t) =
   await page.waitForFunction(() => window.recordSource?.context.state === 'running');
   await page.waitForSelector('.timekeeper canvas[data-reaction="listen"]');
   assert.equal(await page.$('.vertin-line'), null);
-  assert.ok(audioRequests.some((url) => url.includes('Sotheby_Mansion')));
+  assert.deepEqual(audioRequests,[]);
   const samples = await page.evaluate(() => {
     const { loop, loopStart, buffer } = window.recordSource;
     const pcm = buffer.getChannelData(0);
@@ -840,7 +842,7 @@ test('网页替换人物配图后导出网站默认包，新访客从该包读�
     .some(img=>img.src.endsWith(src)&&img.naturalWidth>0),{},path);
 });
 
-test('慢网先显示桌面，等待地形时箱盖渐开且音乐语音不抢带宽',async t=>{
+test('慢网加载唱片时只打开箱盖，完成后才切换镜头',async t=>{
   const context=await browser.createBrowserContext();
   t.after(()=>context.close());
   const page=await context.newPage();
@@ -852,14 +854,19 @@ test('慢网先显示桌面，等待地形时箱盖渐开且音乐语音不抢�
   page.on('request',async r=>{
     const path=new URL(r.url()).pathname;
     requests.push(path);
-    if (path.endsWith('/relief.gz')) await gate;
+    if (path.endsWith('/Sotheby_Mansion_faded.mp3')) await gate;
     if (!page.isClosed()) await r.continue();
   });
   await page.evaluateOnNewDocument(()=>{
     window.lids=[];
+    window.earlyMotion=false;
     const track=()=>{
       const el=document.querySelector('.atlas-case');
-      if (el?.dataset.lid) window.lids.push(Number(el.dataset.lid));
+      if (el?.dataset.lid) {
+        window.lids.push(Number(el.dataset.lid));
+        if (Number(el.getAttribute('aria-valuenow'))<100 && document.querySelector('.case-world'))
+          window.earlyMotion=true;
+      }
       if (!el?.classList.contains('complete')) requestAnimationFrame(track);
     };
     requestAnimationFrame(track);
@@ -872,7 +879,10 @@ test('慢网先显示桌面，等待地形时箱盖渐开且音乐语音不抢�
     return status.children.length===2 && !status.textContent.includes('·') &&
       getComputedStyle(status.querySelector('em')).whiteSpace==='nowrap';
   }));
-  assert.ok(!requests.some(path=>path.includes('/bgm/')||path.includes('/voice/')||/folio-\d.png$/.test(path)));
+  await page.waitForFunction(()=>document.querySelector('.atlas-case')?.dataset.lid>.85);
+  assert.equal(await page.evaluate(()=>window.earlyMotion),false);
+  assert.ok(requests.some(path=>path.includes('/bgm/')));
+  assert.ok(!requests.some(path=>path.includes('/voice/')||/folio-\d.png$/.test(path)));
   release();
   await page.waitForSelector('.atlas-case.complete');
   const lids=await page.evaluate(()=>window.lids);
