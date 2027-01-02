@@ -174,7 +174,7 @@ function meridian() {
   return stand;
 }
 
-export async function createGlobe(raster, progress = () => {}) {
+export async function createGlobe(raster, progress = () => {}, miniature = false) {
   const root = new T.Group(),
     earth = new T.Group();
   if (raster) {
@@ -218,23 +218,57 @@ export async function createGlobe(raster, progress = () => {}) {
     return { root, earth };
   }
   const loader = new T.TextureLoader();
-  let completed = 0;
-  const mark = () => progress(20 + ++completed * 23);
+  const portions = new Map();
+  let last = 19;
+  function report(name, fraction) {
+    portions.set(name,fraction);
+    const n=Math.floor(20+[...portions.values()].reduce((a,b)=>a+b,0)*24);
+    if (n<=last) return;
+    last=n;
+    progress(n,n===92?'正在组装地球仪':'正在加载地球仪');
+  }
+  async function download(name) {
+    const response=await fetch('./atlas/'+name);
+    if (!response.ok) throw Error('下载失败 · '+name);
+    const length=Number(response.headers.get('content-length'));
+    if (!response.body || !length || response.headers.has('content-encoding')) return response.blob();
+    const reader=response.body.getReader(), chunks=[];
+    let size=0;
+    while (true) {
+      const {done,value}=await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size+=value.length;
+      report(name,.95*size/length);
+    }
+    return new Blob(chunks,{type:response.headers.get('content-type')||''});
+  }
   async function plate(name) {
-    const map = await loader.loadAsync('./atlas/' + name + '.webp');
+    const file=name+'.webp';
+    const url=miniature?'./atlas/'+file:URL.createObjectURL(await download(file));
+    let map;
+    try { map=await loader.loadAsync(url); }
+    finally { if (!miniature) URL.revokeObjectURL(url); }
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     map.wrapS = T.RepeatWrapping;
-    await mark();
+    if (!miniature) report(file,1);
     return map;
+  }
+  if (miniature) {
+    const ball = new T.Mesh(new T.SphereGeometry(1,96,64),
+      new T.MeshPhongMaterial({map:await plate('mini-globe'),specular:0x172220}));
+    ball.rotation.y=-Math.PI/2;
+    earth.add(ball);
+    root.add(earth,meridian());
+    return {root,earth};
   }
   const [sea, land, geometry] = await Promise.all([
     plate('ocean'),
     plate('land'),
-    fetch('./atlas/relief.gz').then(async (r) => {
-      if (!r.ok) throw Error('地形下载失败');
+    download('relief.gz').then(async (r) => {
       const relief = decodeRelief(new Uint8Array(await r.arrayBuffer()));
-      await mark();
+      report('relief.gz',1);
       return relief;
     }),
   ]);

@@ -57,6 +57,7 @@ export function Conversation({ rig, place, playing, context, room }) {
     clearTimeout(timer.current);
     const player = voice.current;
     if (player) {
+      if (room.current) room.current.removeAttribute('aria-busy');
       voice.current = null;
       player.onended = player.onerror = player.onplaying = null;
       player.pause();
@@ -106,10 +107,12 @@ export function Conversation({ rig, place, playing, context, room }) {
     dismissAfter(readingTime);
     if (silent || !message.clip) return;
     const player = new Audio();
+    room.current?.setAttribute('aria-busy','true');
     voice.current = player;
     player.preload = 'none';
     const finish = () => {
       if (voice.current !== player) return;
+      if (room.current) room.current.removeAttribute('aria-busy');
       voice.current = null;
       finished = true;
       if (message.action === 'amused') rig.current?.linger();
@@ -117,6 +120,7 @@ export function Conversation({ rig, place, playing, context, room }) {
     };
     player.onplaying = () => {
       if (voice.current !== player) return;
+      room.current?.removeAttribute('aria-busy');
       const remaining = (player.duration - player.currentTime) * 1000;
       dismissAfter(Math.max(readingTime, Number.isFinite(remaining) ? remaining + 800 : 10000));
     };

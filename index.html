@@ -1187,6 +1187,19 @@
   </style>
 </head>
 <body>
+  <script>
+    // Paint the closed model before the reader and WebGL bundles arrive.
+    if (!['editor','view','world','inset'].some(key=>new URLSearchParams(location.search).has(key))) {
+      const first=document.createElement('div');
+      first.id='arrival';
+      first.style.cssText='position:fixed;inset:0;z-index:9998;background:#160e0a;color:#f7dbae;pointer-events:none';
+      first.innerHTML='<img alt="" fetchpriority="high" style="position:absolute;inset:0;margin:auto;width:min(100vw,210.526vh);height:auto"><div style="position:absolute;bottom:6%;width:100%;text-align:center;font:14px serif;letter-spacing:3px;text-shadow:0 1px 4px black">正在布置书房</div>';
+      first.querySelector('img').src='./atlas/arrival.webp';
+      first.style.backgroundImage='linear-gradient(100deg,#210d0530,transparent 40%,#170f0630),url("./atlas/bureau.webp"),url("./atlas/arrival-desk.webp")';
+      first.style.backgroundSize='100% 100%';
+      document.body.append(first);
+    }
+  </script>
   <div id="topbar" class="glass"></div>
   <div id="notice"></div>
   <div id="inspector" class="glass"></div>

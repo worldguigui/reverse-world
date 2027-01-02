@@ -9,7 +9,8 @@ if (['editor', 'view', 'world', 'inset'].some((key) => query.has(key))) {
   const root = document.createElement('div');
   root.id = 'atlas';
   root.dataset.theme = 'dark';
-  document.body.replaceChildren(root);
+  const arrival=document.querySelector('#arrival');
+  document.body.replaceChildren(root,...(arrival?[arrival]:[]));
   import('./atlas/case.js')
     .then(async ({loadingCase}) => {
       const progress = loadingCase();
@@ -20,6 +21,7 @@ if (['editor', 'view', 'world', 'inset'].some((key) => query.has(key))) {
     })
     .catch((error) => {
       document.querySelector('.atlas-case')?.remove();
+      arrival?.remove();
       console.error(error);
       const home = document.createElement('a');
       home.href = '?editor';

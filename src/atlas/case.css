@@ -8,6 +8,8 @@
     14px Georgia,
     serif;
 }
+.atlas-case.waiting { background:transparent; }
+.atlas-case.waiting canvas { visibility:hidden; }
 .atlas-case.complete {
   display: none;
 }
@@ -36,6 +38,7 @@
 }
 .case-progress em {
   font: 12px serif;
+  white-space: nowrap;
 }
 .case-progress em:before,
 .case-progress em:after {
@@ -87,7 +90,7 @@
   border-radius: 48% 48% 0 0 / 32% 32% 0 0;
   background:
     linear-gradient(#180f0bb0, #160e0be0),
-    url("/atlas/case-patina.png") center/cover;
+    url("/atlas/case-patina.webp") center/cover;
   border: 5px ridge #64442a;
   border-bottom: none;
   mask-image: linear-gradient(black 82%, transparent);

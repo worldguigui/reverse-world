@@ -1,3 +1,4 @@
+import {loadingCase} from './case.js';
 import { Conversation } from './Conversation.jsx';
 import { useEffect, useRef, useState } from 'react';
 
@@ -78,7 +79,7 @@ export function Desk({ region, site, context, main, assets }) {
         onClick={press}
         aria-busy={state === 'loading'}
       >
-        <img src={assets[main.deck]?.src||"./atlas/player.png"} alt="" /> {!main.deck && <Pickup />}
+        <img src={assets[main.deck]?.src||"./atlas/player.webp"} alt="" /> {!main.deck && <Pickup />}
       </button>}
     </div>
   );
@@ -90,17 +91,26 @@ function Timekeeper({ site, playing, context, style }) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    import('./vertin.js')
-      .then(({ mountVertin }) => {
-        if (!signal.aborted) return mountVertin(ref.current, signal);
+    const progress=loadingCase();
+    progress.ready.then(()=>{
+      if (signal.aborted) return;
+      progress.actor(.1);
+      return import('./vertin.js');
+    })
+      .then(module => {
+        if (signal.aborted) return;
+        progress.actor(.3);
+        return module.mountVertin(ref.current, signal,progress.actor);
       })
       .then((actor) => {
         if (!signal.aborted) {
           rig.current = actor;
           setLive(true);
+          progress.actor(1);
         }
       })
       .catch((error) => {
+        if (!signal.aborted) progress.actor(1);
         if (!signal.aborted) console.warn('维尔汀动画加载失败', error.message);
         controller.abort();
       });

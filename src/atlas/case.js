@@ -4,8 +4,10 @@ import { opening, caseGate } from "./Opening.js";
 let overlay;
 export function loadingCase() {
   if (overlay) return overlay;
+  const arrival=document.getElementById('arrival');
+  arrival?.querySelector('div')?.remove();
   const el = document.createElement("div");
-  el.className = "atlas-case";
+  el.className = "atlas-case waiting";
   el.innerHTML = `<div class="case-progress" role="progressbar" aria-label="装载图志">
     <span>0%</span><em></em></div><button class="case-skip" hidden>跳过开场　›</button>`;
   document.body.append(el);
@@ -15,25 +17,64 @@ export function loadingCase() {
   const atlas = document.querySelector("#atlas");
   if (atlas) atlas.inert = true;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  // Completion weights: opening 16, project 12, globe 52, character 20.
+  // Sound is fetched only on playback and never delays the first interaction.
+  let globe=0, actor=0, desk=0, painted=false, shown=0, target=0, previous;
+  let message='正在布置书房', actorTimer, lastHint=0, hint=0;
+  const audioHints=[];
+  function showHint(now) {
+    if (loaded) {
+      const text=shown<100?'正在打开手提箱':message;
+      if (label.textContent!==text) label.textContent=text;
+      return;
+    }
+    if (now-lastHint<2200 && label.textContent) return;
+    const tasks=[];
+    if (!ready) tasks.push('正在布置书房');
+    else if (!desk) tasks.push('正在读取档案');
+    else {
+      if (globe<100) tasks.push(message);
+      if (actor<1) tasks.push('正在加载维尔汀');
+    }
+    if (painted) tasks.push(...audioHints);
+    label.textContent=tasks[hint%tasks.length];
+    if (painted) hint++;
+    lastHint=now;
+  }
+  function update() {
+    if (done || loaded) return;
+    const complete=ready && desk===1 && globe===100 && actor===1;
+    target=Math.max(target,(ready?16:0)+desk*12+globe*.52+actor*20);
+    if (complete) {
+      loaded=true;
+      target=100;
+      skip.hidden=false;
+      el.setAttribute("aria-valuenow","100");
+    }
+  }
   let stage,
     frame,
     start,
     done = false,
     loaded = false,
-    ready = false;
+    ready = reduced.matches;
   if (!reduced.matches) {
     try {
       stage = opening(el);
       stage.ready.then(() => {
         ready = true;
+        update();
       });
     } catch (error) {
+      ready=true;
       console.warn("开场渲染不可用", error);
     }
   }
   function finish() {
     if (done) return;
     done = true;
+    clearTimeout(actorTimer);
+    arrival?.remove();
     cancelAnimationFrame(frame);
     document.removeEventListener("keydown", escape);
     stage?.dispose();
@@ -58,45 +99,58 @@ export function loadingCase() {
   function animate(now) {
     if (!el.isConnected || (loaded && (!stage || reduced.matches || atlas?.dataset.skipIntro==='true')))
       return finish();
-    if (loaded && ready && start === undefined) {
-      start = now;
+    // Limit both elapsed time and angular speed. A cached file, a resumed
+    // tab or a large response must never snap the hinges to the next pose.
+    const dt=Math.min(.05,(now-(previous??now))/1000);
+    previous=now;
+    if (ready && stage && !painted && stage.draw(0,0,0,true)) {
+      painted=true;
+      el.classList.remove('waiting');
+      arrival?.remove();
     }
-    const t = start === undefined ? 0 : (now - start) / 1000;
-    if (t >= 6.4) return finish();
-    el.dataset.phase =
-      t < 0.45
-        ? "closed"
-        : t < 1.85
-          ? "opening"
-          : t < 2.8
-            ? "study"
-            : t < 5.35
-              ? "dolly"
-              : "enter";
-    progress.style.opacity = 1 - ease(t / 0.55);
-    const ui = ease((t - 5.6) / 0.8);
-    atlas?.style.setProperty("--intro-ui", ui);
-    if (ready)
-      stage.draw(
-        ease((t - 0.45) / 1.4),
-        ease((t - 2.8) / 2.8),
-        ease((t - 0.12) / 0.31),
-        true,
-      );
-    frame = requestAnimationFrame(animate);
+    const limit=painted || !stage ? target : Math.min(12,target);
+    shown+=Math.min(31*dt,(limit-shown)*(1-Math.exp(-4*dt)));
+    if (loaded && shown>99.7) shown=100;
+    const value=Math.floor(shown);
+    if (progress.getAttribute('aria-valuenow')!==String(value)) {
+      progress.setAttribute('aria-valuenow',value);
+      progress.querySelector('span').textContent=value+'%';
+      if (!loaded) el.setAttribute('aria-valuenow',value);
+    }
+    showHint(now);
+    if (loaded && shown===100 && start===undefined) start=now;
+    const t=start===undefined?0:(now-start)/1000;
+    if (t>=3.75) return finish();
+    const open=ease((shown-12)/88);
+    el.dataset.lid=open.toFixed(4);
+    el.dataset.phase=open===0?'closed':shown<100?'opening':t<.45?'study':t<3?'dolly':'enter';
+    progress.style.opacity=1-ease(t/.5);
+    atlas?.style.setProperty('--intro-ui',ease((t-3)/.75));
+    if (painted) stage.draw(open,ease((t-.45)/2.8),ease(shown/6),false);
+    frame=requestAnimationFrame(animate);
   }
-  frame = requestAnimationFrame(animate);
-  overlay = (n, message) => {
-    label.textContent = message;
-    if (loaded) return;
-    el.setAttribute("aria-valuenow", n);
-    progress.setAttribute("aria-valuenow", n);
-    progress.querySelector("span").textContent = n + "%";
-    if (n >= 100) {
-      loaded = true;
-
-      skip.hidden = false;
-    }
+  frame=requestAnimationFrame(animate);
+  overlay=(n,text)=>{
+    if (loaded) { if (done) label.textContent=text; return; }
+    message=text;
+    globe=Math.max(globe,n);
+    update();
+  };
+  overlay.ready=stage?.ready??Promise.resolve();
+  overlay.configure=main=>{
+    desk=1;
+    const live=main.actor&&!main.portrait;
+    if (main.player) audioHints.push('播放时加载音乐');
+    if (live) audioHints.push('对话时加载语音');
+    if (live) {
+      actorTimer=setTimeout(()=>overlay.actor(1),15000);
+    } else overlay.actor(1);
+    update();
+  };
+  overlay.actor=amount=>{
+    if (amount===1) clearTimeout(actorTimer);
+    actor=Math.max(actor,amount);
+    update();
   };
   return overlay;
 }

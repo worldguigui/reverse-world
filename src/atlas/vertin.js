@@ -2,7 +2,12 @@ import { Application, BaseTexture } from 'pixi.js';
 import { TextureAtlas } from '@pixi-spine/base';
 import { AtlasAttachmentLoader, SkeletonBinary, Spine } from '@pixi-spine/runtime-3.8';
 
-export async function mountVertin(canvas, signal) {
+export async function mountVertin(canvas, signal, report=()=>{}) {
+  let count=0;
+  const track=promise=>promise.then(value=>{
+    if (!signal.aborted) report(.3+.2*++count);
+    return value;
+  });
   const base = './atlas/vertin/504301_banshen';
   async function read(ext) {
     const response = await fetch(base + ext, { signal });
@@ -15,7 +20,7 @@ export async function mountVertin(canvas, signal) {
     read('.atlas').then((r) => r.text()),
     read('.skel').then((r) => r.arrayBuffer()),
     image.decode(),
-  ]);
+  ].map(track));
   signal.throwIfAborted();
   const texture = BaseTexture.from(image);
   signal.addEventListener('abort', () => texture.destroy(), { once: true });

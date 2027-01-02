@@ -20,7 +20,7 @@ function dispose(group) {
   });
 }
 
-const globeLoading = '正在装配地球仪…';
+const globeLoading = '正在加载地球仪';
 const cityLoading = '正在展开区域…';
 
 export function stage(host, setStatus, raster, preview = false) {
@@ -85,9 +85,9 @@ export function stage(host, setStatus, raster, preview = false) {
   }, 65);
   const paint = () => new Promise((resolve) => setTimeout(resolve, 32));
   let percent = 18;
-  const progress = async (n) => {
+  const progress = async (n,detail) => {
     percent = n;
-    if (!closed && !region) loader(n, globeLoading);
+    if (!closed && !region) loader(n, detail||globeLoading);
     await paint();
   };
   // Orthographic projection makes the printed index an affine surface. Place
@@ -405,13 +405,14 @@ export function stage(host, setStatus, raster, preview = false) {
     target.lat = lat;
     wake();
   }
-  if (!preview) createGlobe(raster, progress)
+  if (!preview) loader.ready.then(()=>closed?null:createGlobe(raster, progress))
     .then((result) => {
+      if (!result) return;
       if (closed) return dispose(result.root);
       globe = result;
       scene.add(globe.root);
       if (!region) {
-        loader(100, '装配完成');
+        loader(100, '加载完成');
         setStatus('');
       }
       wake();
@@ -592,7 +593,7 @@ const thumbnails=new Map();
 function cityThumbnail(key) {
   if (!thumbnails.has(key)) {
     thumbnails.set(key,import('./city.js').then(async ({loadPlate})=>{
-      const plate=await loadPlate(key);
+      const plate=await loadPlate(key,true);
       const canvas=document.createElement('canvas');
       canvas.width=240;
       canvas.height=Math.round(240*plate.height/plate.width);

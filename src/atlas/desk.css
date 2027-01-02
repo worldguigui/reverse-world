@@ -23,7 +23,7 @@
   inset: 83% 0 0;
   background:
     linear-gradient(100deg, #210d0530, transparent 40%, #170f0630),
-    url('/atlas/bureau.png') center/100% 100%;
+    url('/atlas/bureau.webp') center/100% 100%;
   box-shadow: 0 -5px 16px #12090480;
 }
 #atlas .walnut:after {
@@ -125,7 +125,7 @@
     inset: 83% 0 0;
     background:
       linear-gradient(100deg, #210d0530, transparent 40%, #170f0630),
-      url('/atlas/bureau.png') center/100% 100%;
+      url('/atlas/bureau.webp') center/100% 100%;
     box-shadow: 0 -5px 16px #12090480;
   }
   #atlas .gramophone {
@@ -408,3 +408,21 @@
 #atlas .room[data-rain=false] .rain-window canvas {visibility:hidden}
 #atlas .custom-actor {pointer-events:auto;background:none;border:none;padding:0}
 #atlas .actor-line {position:absolute;bottom:96%;left:0;background:#201b19eb;color:#ffe3af;padding:12px}
+
+/* Leave short cache hits silent. Show network waits at the relevant control. */
+#atlas :is(.gramophone,.timekeeper)[aria-busy=true]::after {
+  content: '';
+  position: absolute;
+  bottom: 3%;
+  left: 20%;
+  width: 60%;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg,transparent,#ffe1a4,transparent) 0 0 / 50% 100% no-repeat;
+  opacity: 0;
+  animation: sound-wait 1s .35s infinite alternate;
+}
+@keyframes sound-wait {
+  from {opacity:1;background-position:0 0}
+  to {opacity:1;background-position:100% 0}
+}

@@ -26,6 +26,7 @@ import './reader.css';
 import {loadDefaultWorld} from '../core/defaultWorld.js';
 import { previewStoredProject } from '../core/storage.js';
 import { catalogue, chapterTitle, selectEvent, sliceBy } from './catalog.js';
+import {loadingCase} from './case.js';
 import { Stage } from './Stage.jsx';
 import { Reel } from './Reel.jsx';
 
@@ -38,6 +39,7 @@ export async function start(root, query) {
   const local = !publication && !!project;
   if (!project) project=await loadDefaultWorld();
   if (!project.scenery.main.intro) root.dataset.skipIntro='true';
+  loadingCase().configure(project.scenery.main);
   createRoot(root).render(
     <SharedWorld initialProject={project} publication={publication} local={local} initial={query.get('event')} />,
   );

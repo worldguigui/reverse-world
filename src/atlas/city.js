@@ -11,10 +11,10 @@ export function plateIndex(site) {
   return i < 0 ? plates.length - 1 : i;
 }
 
-export async function loadPlate(site) {
+export async function loadPlate(site,thumbnail=false) {
   const index = plateIndex(site);
   const image = new Image();
-  image.src = './atlas/folio-' + Math.floor(index / 6) + '.png';
+  image.src = './atlas/folio-' + Math.floor(index / 6) + (thumbnail?'.webp':'.png');
   await image.decode();
   const w = Math.floor(image.width / 2), h = Math.floor(image.height / 3);
   const ctx = surface(w, h);

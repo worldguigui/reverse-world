@@ -839,3 +839,43 @@ test('网页替换人物配图后导出网站默认包，新访客从该包读�
   await page.waitForFunction(src=>Array.from(document.querySelectorAll('.entries img'))
     .some(img=>img.src.endsWith(src)&&img.naturalWidth>0),{},path);
 });
+
+test('慢网先显示桌面，等待地形时箱盖渐开且音乐语音不抢带宽',async t=>{
+  const context=await browser.createBrowserContext();
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  await page.setViewport({width:1280,height:720});
+  const requests=[];
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.setRequestInterception(true);
+  page.on('request',async r=>{
+    const path=new URL(r.url()).pathname;
+    requests.push(path);
+    if (path.endsWith('/relief.gz')) await gate;
+    if (!page.isClosed()) await r.continue();
+  });
+  await page.evaluateOnNewDocument(()=>{
+    window.lids=[];
+    const track=()=>{
+      const el=document.querySelector('.atlas-case');
+      if (el?.dataset.lid) window.lids.push(Number(el.dataset.lid));
+      if (!el?.classList.contains('complete')) requestAnimationFrame(track);
+    };
+    requestAnimationFrame(track);
+  });
+  await page.goto(server.resolvedUrls.local[0],{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.querySelector('#arrival img')?.naturalWidth>0);
+  await page.waitForFunction(()=>document.querySelector('.atlas-case')?.dataset.lid>.2);
+  assert.ok(await page.evaluate(()=>{
+    const status=document.querySelector('.case-progress');
+    return status.children.length===2 && !status.textContent.includes('·') &&
+      getComputedStyle(status.querySelector('em')).whiteSpace==='nowrap';
+  }));
+  assert.ok(!requests.some(path=>path.includes('/bgm/')||path.includes('/voice/')||/folio-\d.png$/.test(path)));
+  release();
+  await page.waitForSelector('.atlas-case.complete');
+  const lids=await page.evaluate(()=>window.lids);
+  assert.equal(lids.at(-1),1);
+  assert.ok(lids.every((v,i)=>!i || v>=lids[i-1] && v-lids[i-1]<.055));
+});

@@ -45,7 +45,7 @@ export function opening(host, replay = false) {
     map.anisotropy = 4;
     return map;
   }
-  const leather = paper("case-patina.png");
+  const leather = paper("case-patina.webp");
   const lid = new T.Group(),
     room = new T.Group();
   scene.add(lid, room);
@@ -112,7 +112,7 @@ export function opening(host, replay = false) {
     return obj;
   }
   const flat = -Math.PI / 2;
-  const atlas = paper("room-engraving.png");
+  const atlas = paper("room-engraving.webp");
   const atlasLoaded = assets.at(-1);
   function panel(x, y) {
     const map = atlas.clone();
@@ -129,7 +129,7 @@ export function opening(host, replay = false) {
   scene.add(outer);
   if (!replay) {
     assets.push(
-      createGlobe()
+      createGlobe(null,undefined,true)
         .then(({ root, earth }) => {
           root.position.set(8.25, 3.2, 1);
           root.scale.setScalar(2.22);
@@ -517,7 +517,7 @@ export function opening(host, replay = false) {
       renderer.setSize(w, h, false);
     if (!deskReady) {
       syncDesk();
-      if (!deskReady) return;
+      if (!deskReady) return false;
     }
     camera.aspect = w / h;
     camera.fov = 36;
@@ -616,6 +616,7 @@ export function opening(host, replay = false) {
       outer.visible = shadow.visible = true;
     }
     renderer.render(scene, camera);
+    return true;
   }
   return {
     ready: Promise.all(assets),
