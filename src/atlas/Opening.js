@@ -45,6 +45,16 @@ export function opening(host, replay = false) {
     map.anisotropy = 4;
     return map;
   }
+  function surface(name, bumpScale) {
+    const map = paper(name + ".webp");
+    const roughnessMap = paper(name + "-rough.webp");
+    map.wrapS = map.wrapT = roughnessMap.wrapS = roughnessMap.wrapT = T.RepeatWrapping;
+    roughnessMap.colorSpace = T.NoColorSpace;
+    return { map, roughnessMap, bumpMap: map, bumpScale };
+  }
+  const grain = surface("leather", 0.012);
+  const sandstone = surface("sandstone", 0.008);
+  const timber = surface("timber", 0.016);
   const leather = paper("case-patina.webp");
   const lid = new T.Group(),
     room = new T.Group();
@@ -83,6 +93,9 @@ export function opening(host, replay = false) {
     const material = new T.MeshStandardMaterial({
       color,
       map: map || null,
+      ...(map === leather && { ...grain, map }),
+      ...(!map && color === hide && { ...grain, color: 0xd2a693 }),
+      ...(!map && color === dark && { ...timber, color: 0x755345 }),
       roughness: color === brass ? 0.235 : 0.87,
       ...(color === brass && {
         metalness: 0.92,
@@ -278,7 +291,7 @@ export function opening(host, replay = false) {
   const studyX = -1.15;
   const bayEdge = studyX + 3.36;
   insert.position.set(studyX, 0.1, 0);
-  const { lake, update: animateLake } = caseLake();
+  const { lake, update: animateLake } = caseLake({ sandstone, timber });
   lake.position.set((bayEdge + 4.76) / 2, 0.42, 0);
   scene.add(lake);
   insert.scale.setScalar(roomScale);
@@ -509,6 +522,17 @@ export function opening(host, replay = false) {
       }
     }
   }
+  room.scale.setScalar(0.944);
+  // Hide the interior behind the leading edge without deforming the models.
+  renderer.localClippingEnabled = true;
+  const reveal = new T.Plane();
+  const left = new T.Vector3(), right = new T.Vector3();
+  for (const group of [lake, room, door, jambs]) {
+    group.traverse((obj) => {
+      if (obj.isMesh && !obj.material.isShaderMaterial)
+        obj.material.clippingPlanes = [reveal];
+    });
+  }
   let captured = false;
   function draw(open, travel, unlock, snapshot = false, unfold = open, clock = performance.now()/1000) {
     const w = innerWidth,
@@ -524,13 +548,7 @@ export function opening(host, replay = false) {
     camera.updateProjectionMatrix();
     lid.rotation.x = -open * 1.98;
     for (const lock of locks) lock.rotation.x = unlock * 1.65;
-    const size = 0.944;
-    // The room unfolds on its own clock, after the loading shot is over.
-    const clearance = 0.85 + 3.4 * T.MathUtils.smoothstep(unfold, 0.43, 0.99);
-    animateLake(unfold, clock);
-    door.scale.y = 0.34 + 0.66 * T.MathUtils.smoothstep(unfold, 0.56, 0.99);
-    jambs.scale.y = door.scale.y;
-    room.scale.set(size, Math.min(size, clearance / 4.44), size);
+    animateLake(clock);
     if ((replay || open === 1) && !reader) mount();
     const geometry = layers.length ? layout(w, h) : null;
     // Only the post-load dolly changes the camera. The lid has its own hinge.
@@ -550,6 +568,15 @@ export function opening(host, replay = false) {
     camera.lookAt(x, y, 0);
     insert.updateMatrixWorld();
     camera.updateMatrixWorld();
+    if (open < 0.58) {
+      lid.localToWorld(left.set(-5, 0, 6.2));
+      lid.localToWorld(right.set(5, 0, 6.2));
+      reveal.setFromCoplanarPoints(camera.position, left, right);
+      if (reveal.normal.y > 0) reveal.negate();
+    } else {
+      reveal.normal.set(0, 1, 0);
+      reveal.constant = 50;
+    }
     canvas.style.opacity = 1 - T.MathUtils.smoothstep(travel, 0.71, 0.95);
     if (geometry) {
       // Match the reader's orthographic lens continuously. Normalize both
@@ -628,6 +655,8 @@ export function opening(host, replay = false) {
       scene.traverse((o) => {
         o.geometry?.dispose();
         o.material?.map?.dispose();
+        o.material?.roughnessMap?.dispose();
+        o.material?.bumpMap?.dispose();
         o.material?.dispose();
       });
       reflections.dispose();
